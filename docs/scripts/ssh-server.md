@@ -38,12 +38,11 @@ Options:
   --from-agent        Authorize the keys loaded in your ssh-agent
   --allow-password    Keep password login on
 
-WSL 2:
-  Port 22 is the one of the OpenSSH server of Windows, so sshd listens on 2222 by
-  default, and systemd is turned on in /etc/wsl.conf when it is off. The other
-  machines reach the distro through the OpenSSH server of Windows, as a jump host:
-  the script prints what to set up on Windows, and the ~/.ssh/config of the other
-  machine.
+WSL 2 (only there):
+  sshd listens on 2222 by default, as port 22 may be the one of the OpenSSH server
+  of Windows, and systemd, which starts sshd, is turned on in /etc/wsl.conf when it
+  is off. To reach it from the other machines, on the IP of Windows:
+  load.sh wsl-publish -- --port 2222
 
 Examples:
   load.sh ssh-server -- --github octocat

@@ -53,6 +53,14 @@ assert_log "already installed"
 assert_log "Authorized 0 new key(s)"
 assert_output "grep -c e2e-ssh-server ~/.ssh/authorized_keys" "1"
 
+step "ssh-server: a setting another file sets first is refused, and the previous configuration kept"
+printf 'PasswordAuthentication yes\n' | sudo tee /etc/ssh/sshd_config.d/05-e2e.conf >/dev/null
+load_fails ssh-server -- --port 2222
+assert_log "another file sets it first"
+assert_output "sudo cat '${dropin}'" "PasswordAuthentication no"
+sudo rm -f /etc/ssh/sshd_config.d/05-e2e.conf
+assert_output "$(sshd_config)" "passwordauthentication no"
+
 step "ssh-server: --from-agent takes the keys of ssh-agent"
 ssh-keygen -q -t ed25519 -N '' -C e2e-agent-key -f "${key_dir}/agent_key"
 eval "$(ssh-agent -s)" >/dev/null

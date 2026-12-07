@@ -11,7 +11,7 @@ _load_sh_completion() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 
   if [[ $COMP_CWORD -eq 1 ]]; then
-    mapfile -t COMPREPLY < <(compgen -W "--completion --developer --dont-run --help --installed --list --update --update-system --upgrade -h ant aws-cli buildah byjg-gluo byjg-repo docker doctl dokku dokku-docker eksctl gcloud gh helm java-corretto java-oracle java-temurin jq kubectl kustomize maven nerdctl node-docker nvm php-docker podman qemu ssh-agent ssh-server yq" -- "$cur")
+    mapfile -t COMPREPLY < <(compgen -W "--completion --developer --dont-run --help --installed --list --update --update-system --upgrade -h ant aws-cli buildah byjg-gluo byjg-repo docker doctl dokku dokku-docker eksctl gcloud gh helm java-corretto java-oracle java-temurin jq kubectl kustomize maven nerdctl node-docker nvm php-docker podman qemu ssh-agent ssh-server wsl-publish yq" -- "$cur")
     return
   fi
 
@@ -44,6 +44,7 @@ _load_sh_completion() {
     qemu) mapfile -t COMPREPLY < <(compgen -W "--arch --bridge --cpus --disk --dry-run --force --gpu --help --image --manifest --memory --name --no-cloud-init --port --purge-image --ssh-key --ssh-port -h" -- "$cur") ;;
     ssh-agent) mapfile -t COMPREPLY < <(compgen -W "--dry-run --help --key --manifest -h" -- "$cur") ;;
     ssh-server) mapfile -t COMPREPLY < <(compgen -W "--allow-password --dry-run --from-agent --github --help --key --manifest --port -h" -- "$cur") ;;
+    wsl-publish) mapfile -t COMPREPLY < <(compgen -W "--dry-run --help --manifest --port -h" -- "$cur") ;;
     yq) mapfile -t COMPREPLY < <(compgen -W "--dry-run --force --help --manifest --version -h" -- "$cur") ;;
     *) COMPREPLY=() ;;
   esac
