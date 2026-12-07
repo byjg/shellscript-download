@@ -6,8 +6,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../shared/lib.sh"
 # The loader and 'remove' install nothing
 NO_MANIFEST=" load remove "
 # The Docker-backed wrappers have no --dry-run. ssh-agent has its own test, with the
-# OpenSSH client it needs.
-NO_DRY_RUN=" load remove byjg-gluo node-docker php-docker ssh-agent "
+# OpenSSH client it needs. wsl-publish runs only in WSL, with the ports it is given: its
+# own test checks what it does elsewhere.
+NO_DRY_RUN=" load remove byjg-gluo node-docker php-docker ssh-agent wsl-publish "
 
 # aws-cli checks for unzip before anything else
 if sys_install unzip; then pass "installed unzip"; else fail "could not install unzip"; fi

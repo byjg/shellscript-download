@@ -39,4 +39,5 @@ Run any of them with `load.sh <script>`.
 | [remove](remove.md) | Remove installed tools from shellscript.download |
 | [ssh-agent](ssh-agent.md) | Configure ssh-agent startup and SSH key loading in your shell |
 | [ssh-server](ssh-server.md) | Install the OpenSSH server, authorize your keys and turn off password login |
+| [wsl-publish](wsl-publish.md) | Publish ports of WSL 2 on the IP of Windows, for the other machines of the network |
 | [yq](yq.md) | Download and install yq, the command-line YAML processor |

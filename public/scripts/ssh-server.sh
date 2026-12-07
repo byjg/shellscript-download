@@ -32,12 +32,11 @@ Options:
   --from-agent        Authorize the keys loaded in your ssh-agent
   --allow-password    Keep password login on
 
-WSL 2:
-  Port 22 is the one of the OpenSSH server of Windows, so sshd listens on 2222 by
-  default, and systemd is turned on in /etc/wsl.conf when it is off. The other
-  machines reach the distro through the OpenSSH server of Windows, as a jump host:
-  the script prints what to set up on Windows, and the ~/.ssh/config of the other
-  machine.
+WSL 2 (only there):
+  sshd listens on 2222 by default, as port 22 may be the one of the OpenSSH server
+  of Windows, and systemd, which starts sshd, is turned on in /etc/wsl.conf when it
+  is off. To reach it from the other machines, on the IP of Windows:
+  load.sh wsl-publish -- --port 2222
 
 Examples:
   load.sh ssh-server -- --github octocat
@@ -308,18 +307,27 @@ if [[ "$DRY_RUN" == "1" ]]; then
   printf '%s' "$config" | sed 's/^/    /'
 else
   previous="$(${SUDO} cat "$DROPIN" 2>/dev/null || true)"
+  restore_dropin() {
+    if [[ -n "$previous" ]]; then printf '%s\n' "$previous" | ${SUDO} tee "$DROPIN" >/dev/null; else ${SUDO} rm -f "$DROPIN"; fi
+  }
   printf '%s' "$config" | ${SUDO} tee "$DROPIN" >/dev/null
-  # Never reload a configuration sshd refuses, nor one that sshd does not read
+  # Never reload a configuration sshd refuses, nor one it does not apply
   if ! check="$(${SUDO} "$SSHD" -T 2>&1)"; then
     err "sshd refuses the configuration: ${check}"
-    if [[ -n "$previous" ]]; then printf '%s\n' "$previous" | ${SUDO} tee "$DROPIN" >/dev/null; else ${SUDO} rm -f "$DROPIN"; fi
+    restore_dropin
     exit 3
   fi
-  if ! grep -qx "port ${PORT}" <<<"$check"; then
-    err "sshd does not read ${DROPIN}, or another file sets its port first: $(grep '^port ' <<<"$check" | tr '\n' ' ')"
-    if [[ -n "$previous" ]]; then printf '%s\n' "$previous" | ${SUDO} tee "$DROPIN" >/dev/null; else ${SUDO} rm -f "$DROPIN"; fi
-    exit 3
-  fi
+  # sshd takes the first value of a setting: one in a file read before this one wins,
+  # and the port or the password login would silently not be what was asked
+  while read -r key value; do
+    [[ -n "$key" && "$key" != \#* ]] || continue
+    if ! grep -qix "${key} ${value}" <<<"$check"; then
+      err "sshd does not apply '${key} ${value}' of ${DROPIN}: another file sets it first (sshd -T: $(grep -i "^${key} " <<<"$check" | tr '\n' ' '))"
+      err "Find it with: sudo grep -ri '^ *${key}' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/"
+      restore_dropin
+      exit 3
+    fi
+  done <<<"${config}Port ${PORT}"
 fi
 
 [[ "$PORT" == "22" ]] || open_port "$PORT"
@@ -346,32 +354,8 @@ system_user_add ssh-server
 log "Done. sshd listens on port ${PORT}: ssh -p ${PORT} $(id -un)@$(hostname)"
 
 if is_wsl; then
-  win_user="$(cmd.exe /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r' || true)"
-  win_host="$(cmd.exe /c hostname 2>/dev/null | tr -d '\r' || true)"
-  cat <<WSL_STEPS
-
-WSL: Windows forwards its localhost:${PORT} to this distro. The other machines reach it
-through the OpenSSH server of Windows, as a jump host. On Windows, in PowerShell as
-administrator:
-
-  Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-  Set-Service sshd -StartupType Automatic; Start-Service sshd
-
-and your public key in C:\\Users\\${win_user:-<windows-user>}\\.ssh\\authorized_keys
-(C:\\ProgramData\\ssh\\administrators_authorized_keys when you are an administrator).
-
-On the other machine, in ~/.ssh/config, then 'ssh ${win_host:-<windows-host>}-wsl':
-
-  Host ${win_host:-<windows-host>}-wsl
-    HostName 127.0.0.1
-    Port ${PORT}
-    User $(id -un)
-    ProxyJump ${win_user:-<windows-user>}@${win_host:-<windows-host>}
-
-WSL stops a few seconds after its last terminal closes, and Windows does not start it
-again by itself: the distro answers while it is open in a terminal.
-WSL_STEPS
+  log "WSL: to reach it from the other machines, on the IP of Windows: load.sh wsl-publish -- --port ${PORT}"
   if [[ "$wsl_restart" == "1" ]]; then
-    printf '\nTo start systemd, and sshd with it: run "wsl.exe --shutdown" in Windows, then open\nthe distro again.\n'
+    log "To start systemd, and sshd with it: run 'wsl.exe --shutdown' in Windows, then open the distro again."
   fi
 fi
