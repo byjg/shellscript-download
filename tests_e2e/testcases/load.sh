@@ -660,6 +660,21 @@ gpgv --keyring "${site}/byjg.gpg" --output - "${site}/scripts/pinned-e2e@2026010
   | sed '/^#==> CHANGELOG$/,$d' > "${update_home}/.shellscript/downloads/pinned-e2e.sh"
 cp "${SCRIPTS_DIR}/jq.sh" "${update_home}/.shellscript/downloads/jq.sh"
 cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${update_home}/.shellscript/downloads/lib/"
+outdated="HOME=${update_home} bash ${update_home}/.shellscript/bin/load.sh --outdated"
+# --outdated lists what --update downloads: version had, version published. It downloads
+# nothing, and only what is signed says what is published.
+cksum "${update_home}"/.shellscript/downloads/*.sh > /tmp/e2e-cache-before
+assert_exit 0 "${outdated} 2>/dev/null"
+cp "$LOG_FILE" /tmp/e2e-outdated.log
+assert_output "awk '\$1 == \"pinned-e2e\" { print \$2, \$3 }' /tmp/e2e-outdated.log" "20260101.0 20260102.0"
+assert_output "awk '\$1 == \"jq\" { print \$2, \$3 }' /tmp/e2e-outdated.log" "- 20260101.0"
+assert_output "awk '\$1 == \"shared-e2e\" { print \$2, \$3 }' /tmp/e2e-outdated.log" "20260101.0 20260102.0"
+assert_output "cksum ${update_home}/.shellscript/downloads/*.sh | cmp - /tmp/e2e-cache-before && echo same" "same"
+cp "${site}/scripts/versions.txt" /tmp/e2e-versions.txt
+echo "jq 20990101.0" >> "${site}/scripts/versions.txt"
+assert_exit 3 "${outdated}"
+assert_log "versions.txt is not signed by the key of shellscript.download"
+cp /tmp/e2e-versions.txt "${site}/scripts/versions.txt"
 assert_exit 0 "HOME=${update_home} PATH=${nosudo}:\$PATH bash ${update_home}/.shellscript/bin/load.sh --update 2>/dev/null"
 cp "$LOG_FILE" /tmp/e2e-update.log
 assert_output "grep '^shared-e2e.sh ' /tmp/e2e-update.log" "skipped, use 'load.sh --update-system' to update: requires admin"
@@ -676,6 +691,13 @@ mv "${site}/scripts/pinned-e2e.shs.e2e-off" "${site}/scripts/pinned-e2e.shs"
 # --update-system updates it, with sudo
 assert_exit 0 "${signed_loader} --update-system --dont-run shared-e2e"
 assert_output "sed -n 3p '${shared}/shared-e2e.sh'" "shs-version: 20260102.0"
+# Now everything has the version published; a pinned script behind it is listed, kept
+assert_output "${outdated} 2>&1" "Every script on this machine is up to date."
+assert_no_output "${outdated} 2>/dev/null" "SCRIPT"
+sed -i '3s/.*/# shs-version: 20260101.0/' "${update_home}/.shellscript/downloads/pinned-e2e.sh"
+echo 20260101.0 > "${update_home}/.shellscript/downloads/pinned-e2e.pin"
+assert_output "${outdated} 2>/dev/null | grep '^pinned-e2e '" "pinned, kept by --update"
+assert_exit 2 "${signed_loader} --developer /tmp --outdated"
 # One in the cache of the user, from an older loader: runs from there. --update leaves
 # it there; --update-system moves it where every user has it.
 sudo rm -f "${shared}/shared-e2e.sh" "${shared}/shared-e2e.changelog"
