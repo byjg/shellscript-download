@@ -192,8 +192,9 @@ fi
 
 # Remove folders (only with --purge)
 if [[ "$PURGE" == "1" ]]; then
-  # What 'load.sh --upgrade' would install it again with
-  run "rm -f \"$BASE_DIR/downloads/${SCRIPT_NAME}.args\""
+  # What 'load.sh --upgrade' would install it again with: the arguments, and the version
+  # it is pinned at (<script>@<version>)
+  run "rm -f \"$BASE_DIR/downloads/${SCRIPT_NAME}.args\" \"$BASE_DIR/downloads/${SCRIPT_NAME}.pin\""
   if [[ -n "$FOLDERS" ]]; then
     for folder in $FOLDERS; do
       if [[ -d "$folder" ]] || [[ "$DRY_RUN" == "1" ]]; then

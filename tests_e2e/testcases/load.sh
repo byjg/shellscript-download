@@ -151,18 +151,19 @@ else
 fi
 assert_command gpgv
 
-step "load: downloads a published script, with what it depends on"
-# Out of the cache, the loader has to fetch it, and the script the file it shares
-rm -f "${SHELLSCRIPT_HOME}/downloads/jq.sh" "${SHELLSCRIPT_HOME}/downloads/lib/binary-install.sh"
+step "load: downloads a published script, its package, with what it depends on in it"
+# Out of the cache, the loader has to fetch it: one package, the file it shares inside
+rm -f "${SHELLSCRIPT_HOME}/downloads/jq.sh" "${SHELLSCRIPT_HOME}/downloads/jq.changelog"
 assert_exit 0 "${LOADER} --dont-run jq"
-assert_log "Fetching: https://shellscript.download/scripts/jq.sh"
+assert_log "Fetching: https://shellscript.download/scripts/jq.shs"
 assert_exists "${SHELLSCRIPT_HOME}/downloads/jq.sh"
-assert_exists "${SHELLSCRIPT_HOME}/downloads/lib/binary-install.sh"
+assert_exists "${SHELLSCRIPT_HOME}/downloads/jq.changelog"
+assert_output "sed -n 3p '${SHELLSCRIPT_HOME}/downloads/jq.sh'" "# shs-version: "
+assert_missing "${SHELLSCRIPT_HOME}/downloads/lib"
 assert_no_output "${LOADER} --dont-run jq" "Fetching"
 assert_output "${LOADER} --update --dont-run jq" "Fetching"
 # Back to the working copy: the steps that follow test it, not what is published
-cp "${SCRIPTS_DIR}/jq.sh" "${SHELLSCRIPT_HOME}/downloads/jq.sh"
-cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${SHELLSCRIPT_HOME}/downloads/lib/binary-install.sh"
+cp "${PACKED_DIR}/jq.sh" "${PACKED_DIR}/jq.changelog" "${SHELLSCRIPT_HOME}/downloads/"
 
 step "load: a script that is not published"
 assert_exit 3 "${LOADER} --dont-run no-such-script-e2e"
@@ -272,8 +273,7 @@ code=0
 GITHUB_TOKEN=e2e-not-a-token $LOADER token-fetch -- https://api.github.com/rate_limit >"$LOG_FILE" 2>&1 || code=$?
 if [[ "$code" != "0" ]]; then pass "the API refuses an unknown token sent by wget (exit ${code})"; else fail "wget did not send the token"; fi
 assert_output "${LOADER} --update --dont-run yq" "Fetching"
-cp "${SCRIPTS_DIR}/yq.sh" "${SHELLSCRIPT_HOME}/downloads/yq.sh"
-cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${SHELLSCRIPT_HOME}/downloads/lib/binary-install.sh"
+cp "${PACKED_DIR}/yq.sh" "${PACKED_DIR}/yq.changelog" "${SHELLSCRIPT_HOME}/downloads/"
 load jq
 assert_output "jq --version" "jq-"
 load remove -- jq --purge
@@ -423,8 +423,9 @@ assert_exit 0 "${LOADER} --completion"
 assert_exists "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 
 step "load: uses only what is signed by the key it has"
-# A site of the test: the working copy, signed by a key of the test, served from here.
-# The loader and the installer are the working copy too, with that site and that key.
+# A site of the test: packages of the working copy, signed by a key of the test, served
+# from here. The loader and the installer are the working copy too, with that site and
+# that key.
 if on_image fedora; then sys_install gnupg2; else sys_install gnupg; fi
 sys_install python3
 site="$(mktemp -d)"
@@ -435,11 +436,27 @@ gpg --batch --quiet --passphrase '' --quick-gen-key "e2e <e2e@example.org>" ed25
 test_key="$(gpg --export | base64 | tr -d '\n')"
 to_site() { sed -e "s#https://shellscript.download#${url}#g" -e "s#https://packages.byjg.com/byjg.gpg#${url}/byjg.gpg#g" "$1"; }
 sign() { gpg --batch --yes --quiet --detach-sign -o "$1.sig" "$1"; }
-mkdir -p "${site}/scripts/lib" "${site}/install"
-cp "${SCRIPTS_DIR}/jq.sh" "${site}/scripts/"
-cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${site}/scripts/lib/"
-cp "${SCRIPTS_DIR}/yq.sh" "${site}/scripts/unsigned-e2e.sh"
-cp "${SCRIPTS_DIR}/yq.sh" "${site}/scripts/other-key-e2e.sh"
+# publish <script file> <name> <version>: its packages, <name>.shs and <name>@<version>.shs,
+# as the build makes them (the script with its version, a line of changelog) and the
+# deploy signs them (inside: clearsigned)
+publish() {
+  { sed "3s/^# shs-version: .*/# shs-version: $3/" "$1"; echo '#==> CHANGELOG'; echo "$3: e2e $3"; } > "${site}/scripts/$2.shs"
+  gpg --batch --yes --quiet --clearsign -o "${site}/scripts/$2.shs.asc" "${site}/scripts/$2.shs"
+  mv "${site}/scripts/$2.shs.asc" "${site}/scripts/$2.shs"
+  cp "${site}/scripts/$2.shs" "${site}/scripts/$2@$3.shs"
+}
+# versions <name> <version>...: the versions.txt of the site, signed
+versions() {
+  printf '%s %s\n' "$@" > "${site}/scripts/versions.txt"
+  sign "${site}/scripts/versions.txt"
+}
+mkdir -p "${site}/scripts" "${site}/install"
+publish "${PACKED_DIR}/jq.sh" jq 20260101.0
+# Not signed, and signed by another key
+{ cat "${PACKED_DIR}/yq.sh"; echo '#==> CHANGELOG'; } > "${site}/scripts/unsigned-e2e.shs"
+{ cat "${PACKED_DIR}/yq.sh"; echo '#==> CHANGELOG'; } > "${site}/scripts/other-key-e2e.shs"
+GNUPGHOME="$(mktemp -d)" bash -c 'gpg --batch --quiet --passphrase "" --quick-gen-key "other <other@example.org>" ed25519 sign never 2>/dev/null
+  gpg --batch --quiet --clearsign -o "$1.asc" "$1" && mv "$1.asc" "$1"' _ "${site}/scripts/other-key-e2e.shs"
 cp /repo/install/load-completion.sh "${site}/install/"
 to_site /repo/install/loader > "${site}/install/loader"
 # The key of the loader, in place of the one of shellscript.download
@@ -448,10 +465,7 @@ to_site "${SCRIPTS_DIR}/load.sh" | awk -v key="$test_key" '
   skip && /^"$/ { skip = 0; next }
   !skip' > "${site}/scripts/load.sh"
 gpg --export > "${site}/byjg.gpg"
-for file in "${site}"/scripts/jq.sh "${site}"/scripts/lib/*.sh "${site}"/scripts/load.sh "${site}"/install/*; do sign "$file"; done
-# Signed, by a key that is not the one of the loader
-GNUPGHOME="$(mktemp -d)" bash -c 'gpg --batch --quiet --passphrase "" --quick-gen-key "other <other@example.org>" ed25519 sign never 2>/dev/null
-  gpg --batch --quiet --detach-sign -o "$1.sig" "$1"' _ "${site}/scripts/other-key-e2e.sh"
+for file in "${site}"/scripts/load.sh "${site}"/install/*; do sign "$file"; done
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$site" >/dev/null 2>&1 &
 server=$!
 for _ in $(seq 50); do curl -fs "${url}/byjg.gpg" >/dev/null && break; sleep 0.2; done
@@ -460,58 +474,118 @@ cp "${site}/scripts/load.sh" "$signed_loader"
 chmod +x "$signed_loader"
 cached="${SHELLSCRIPT_HOME}/downloads"
 
-rm -f "${cached}/jq.sh" "${cached}/lib/binary-install.sh"
+rm -f "${cached}/jq.sh" "${cached}/jq.changelog"
 assert_exit 0 "${signed_loader} --dont-run jq"
-assert_output "cmp '${site}/scripts/jq.sh' '${cached}/jq.sh' && echo same" "same"
-assert_output "cmp '${site}/scripts/lib/binary-install.sh' '${cached}/lib/binary-install.sh' && echo same" "same"
-assert_missing "${cached}/.jq.sh.download.sig"
+assert_log "Fetching: ${url}/scripts/jq.shs"
+assert_output "sed -n 3p '${cached}/jq.sh'" "# shs-version: 20260101.0"
+assert_output "cat '${cached}/jq.changelog'" "20260101.0: e2e 20260101.0"
+assert_output "cmp <(sed 3d '${PACKED_DIR}/jq.sh') <(sed 3d '${cached}/jq.sh') && echo same" "same"
+assert_missing "${cached}/lib"
 
 # Changed after it was signed: refused, and what was there stays
-echo "# tampered-e2e" >> "${site}/scripts/jq.sh"
+sed -i 's/^set -euo pipefail$/set -euo pipefail # tampered-e2e/' "${site}/scripts/jq.shs"
 assert_exit 3 "${signed_loader} --update --dont-run jq"
 assert_log "is not signed by the key of shellscript.download"
 assert_no_output "cat '${cached}/jq.sh'" "tampered-e2e"
-assert_missing "${cached}/.jq.sh.download"
-sign "${site}/scripts/jq.sh"
+publish "${PACKED_DIR}/jq.sh" jq 20260101.0
 
 assert_exit 3 "${signed_loader} --dont-run unsigned-e2e"
-assert_log "Failed to download ${url}/scripts/unsigned-e2e.sh"
+assert_log "${url}/scripts/unsigned-e2e.shs is not signed by the key of shellscript.download"
 assert_missing "${cached}/unsigned-e2e.sh"
 assert_exit 3 "${signed_loader} --dont-run other-key-e2e"
 assert_log "is not signed by the key of shellscript.download"
 assert_missing "${cached}/other-key-e2e.sh"
+assert_exit 3 "${signed_loader} --dont-run not-published-e2e"
+assert_log "Failed to download ${url}/scripts/not-published-e2e.shs"
 
-# The file a script shares, which the loader downloads with it
-echo "# tampered-e2e" >> "${site}/scripts/lib/binary-install.sh"
-rm -f "${cached}/lib/binary-install.sh"
-assert_exit 3 "${signed_loader} --update --dont-run jq"
-assert_log "${url}/scripts/lib/binary-install.sh is not signed by the key of shellscript.download"
-assert_missing "${cached}/lib/binary-install.sh"
-sign "${site}/scripts/lib/binary-install.sh"
-# Missing, with the script in the cache: downloaded again
+# A package for a newer loader: refused, and nothing is written
+publish "${PACKED_DIR}/yq.sh" newer-loader-e2e 20260101.0
+sed -i 's/^# shs-requires-loader: 1$/# shs-requires-loader: 999/' "${site}/scripts/newer-loader-e2e.shs"
+gpg --batch --yes --quiet --clearsign -o "${site}/scripts/newer-loader-e2e.shs.asc" "${site}/scripts/newer-loader-e2e.shs"
+mv "${site}/scripts/newer-loader-e2e.shs.asc" "${site}/scripts/newer-loader-e2e.shs"
+assert_exit 3 "${signed_loader} newer-loader-e2e"
+assert_log "newer-loader-e2e needs a newer load.sh: run 'load.sh --update'"
+assert_missing "${cached}/newer-loader-e2e.sh"
+
+# What an older loader downloaded: the script, the file it shares next to it. It runs
+# while that file is there; once it is not, the package takes its place.
+cp "${SCRIPTS_DIR}/jq.sh" "${cached}/jq.sh"
+mkdir -p "${cached}/lib"
+cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${cached}/lib/"
 assert_exit 0 "${signed_loader} --dont-run jq"
-assert_output "cmp '${site}/scripts/lib/binary-install.sh' '${cached}/lib/binary-install.sh' && echo same" "same"
-# The script says so when it runs without it, under a loader older than that
+assert_no_output "cat '${LOG_FILE}'" "Fetching"
 rm -f "${cached}/lib/binary-install.sh"
-assert_exit 3 "bash ${cached}/jq.sh --help"
+assert_exit 0 "${signed_loader} --dont-run jq"
+assert_log "Fetching: ${url}/scripts/jq.shs"
+assert_output "sed -n 3p '${cached}/jq.sh'" "# shs-version: 20260101.0"
+# The script itself says so when its file is missing, under a loader older than that
+older="$(mktemp -d)"
+cp "${SCRIPTS_DIR}/jq.sh" "${older}/jq.sh"
+assert_exit 3 "bash ${older}/jq.sh --help"
 assert_log "lib/binary-install.sh, which this script needs, is missing: run 'load.sh --update'"
 
-# A script that changes the system: one copy for every user, owned by root, with its lib
+# A version, pinned: <script>@<version>. --update, --upgrade and the listing keep it; the
+# script without @ follows the latest again.
+cat > /tmp/e2e-pinned.sh <<'PROBE'
+#!/usr/bin/env bash
+# pinned-e2e.sh: a script with versions
+# shs-version: none
+# shs-requires-loader: 1
+case "${1-}" in
+  --manifest) printf 'BIN_FILES=\nFOLDERS=\nSHELLRC_FILE=$HOME/.shellscript/shellrc/pinned-e2e-init.sh\n' ;;
+  *) echo "# $(sed -n 3p "${BASH_SOURCE[0]}")" > "${SHELLSCRIPT_SHELLRC}/pinned-e2e-init.sh" ;;
+esac
+PROBE
+publish /tmp/e2e-pinned.sh pinned-e2e 20260101.0
+publish /tmp/e2e-pinned.sh pinned-e2e 20260102.0
+init="${SHELLSCRIPT_HOME}/shellrc/pinned-e2e-init.sh"
+assert_exit 0 "${signed_loader} pinned-e2e@20260101.0"
+assert_log "Fetching: ${url}/scripts/pinned-e2e@20260101.0.shs"
+assert_output "cat '${init}'" "shs-version: 20260101.0"
+assert_output "cat '${cached}/pinned-e2e.pin'" "20260101.0"
+assert_output "${signed_loader} --installed 2>/dev/null | grep '^pinned-e2e '" "@20260101.0"
+assert_output "${signed_loader} --changelog pinned-e2e 2>/dev/null" "20260101.0: e2e 20260101.0"
+assert_exit 0 "${signed_loader} --upgrade pinned-e2e"
+assert_output "cat '${init}'" "shs-version: 20260101.0"
+assert_exit 0 "${signed_loader} --update --dont-run pinned-e2e"
+assert_output "sed -n 3p '${cached}/pinned-e2e.sh'" "shs-version: 20260101.0"
+assert_exit 3 "${signed_loader} --dont-run pinned-e2e@20250101.0"
+assert_output "cat '${cached}/pinned-e2e.pin'" "20260101.0"
+assert_exit 2 "${signed_loader} --dont-run pinned-e2e@latest"
+assert_log "not a version: latest"
+assert_exit 0 "${signed_loader} pinned-e2e"
+assert_output "cat '${init}'" "shs-version: 20260102.0"
+assert_missing "${cached}/pinned-e2e.pin"
+# Purge forgets it, as it forgets the arguments
+assert_exit 0 "${signed_loader} --dont-run pinned-e2e@20260101.0"
+assert_exit 0 "${signed_loader} remove -- pinned-e2e --purge"
+assert_missing "${cached}/pinned-e2e.pin"
+
+# The changelog of a script this machine does not have: the one published
+printf '20260101.0: e2e not cached\n' > "${site}/scripts/not-cached-e2e.changelog.txt"
+sign "${site}/scripts/not-cached-e2e.changelog.txt"
+assert_output "${signed_loader} --changelog not-cached-e2e 2>/dev/null" "20260101.0: e2e not cached"
+assert_missing "${cached}/not-cached-e2e.changelog"
+assert_output "${signed_loader} --version 2>/dev/null" "shs-requires-loader 1"
+
+# A script that changes the system: one copy for every user, owned by root, with its
+# changelog
 shared="/var/lib/shellscript/scripts"
-cat > "${site}/scripts/shared-e2e.sh" <<'PROBE'
+cat > /tmp/e2e-shared.sh <<'PROBE'
 #!/usr/bin/env bash
 # shared-e2e.sh: a script that changes the system
+# shs-version: none
+# shs-requires-loader: 1
 SYSTEM_SCRIPT=yes
-SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/binary-install.sh"
-[[ -f "$SHARED_LIB" ]] || exit 3
 echo "ran from $(dirname "${BASH_SOURCE[0]}")"
 PROBE
-sign "${site}/scripts/shared-e2e.sh"
+publish /tmp/e2e-shared.sh shared-e2e 20260101.0
+versions jq 20260101.0 shared-e2e 20260101.0 pinned-e2e 20260102.0
 assert_exit 0 "${signed_loader} shared-e2e"
 assert_log "Sharing shared-e2e.sh with every user of this machine"
 assert_log "ran from ${shared}"
 assert_output "stat -c '%U %a' ${shared}/shared-e2e.sh" "root 755"
-assert_output "stat -c '%U %a' ${shared}/lib/binary-install.sh" "root 644"
+assert_output "stat -c '%U %a' ${shared}/shared-e2e.changelog" "root 644"
 assert_missing "${cached}/shared-e2e.sh"
 # Run again: from there, with nothing downloaded
 assert_exit 0 "${signed_loader} shared-e2e"
@@ -529,33 +603,50 @@ assert_exit 0 "PATH=${nosudo}:\$PATH ${signed_loader} --update --dont-run shared
 assert_output "stat -c %Y '${shared}/shared-e2e.sh'" "$shared_date"
 assert_missing /tmp/e2e-sudo-called
 # Changed after it was signed: refused, and the shared copy stays
-echo "# tampered-e2e" >> "${site}/scripts/shared-e2e.sh"
+sed -i 's/^SYSTEM_SCRIPT=yes$/SYSTEM_SCRIPT=yes # tampered-e2e/' "${site}/scripts/shared-e2e.shs"
 assert_exit 3 "${signed_loader} --update --dont-run shared-e2e"
 assert_no_output "cat '${shared}/shared-e2e.sh'" "tampered-e2e"
-sign "${site}/scripts/shared-e2e.sh"
 # Newer, and signed: --update leaves the shared copy, says how to update it, and runs
 # the one it has
+publish /tmp/e2e-shared.sh shared-e2e 20260102.0
+versions jq 20260101.0 shared-e2e 20260102.0 pinned-e2e 20260102.0
 assert_exit 4 "PATH=${nosudo}:\$PATH ${signed_loader} --update --dont-run shared-e2e"
 assert_log "'load.sh --update-system' updates it (requires admin)"
-assert_no_output "cat '${shared}/shared-e2e.sh'" "tampered-e2e"
+assert_output "sed -n 3p '${shared}/shared-e2e.sh'" "shs-version: 20260101.0"
 assert_exit 0 "PATH=${nosudo}:\$PATH ${signed_loader} --update shared-e2e"
 assert_log "ran from ${shared}"
 assert_missing /tmp/e2e-sudo-called
-# --update alone says it too, on the line of the script. In a HOME of its own: the
-# scripts of the test would all be asked for to the site of the test.
+# --update alone says it too, on the line of the script. In a HOME of its own, with
+# what that one checks: a script one version behind, and one of an older loader with its
+# lib, which the update replaces by the package and then the lib is not needed.
 update_home="$(mktemp -d)"
-mkdir -p "${update_home}/.shellscript/bin"
+mkdir -p "${update_home}/.shellscript/bin" "${update_home}/.shellscript/downloads/lib"
 cp "$signed_loader" "${update_home}/.shellscript/bin/load.sh"
+gpgv --keyring "${site}/byjg.gpg" --output - "${site}/scripts/pinned-e2e@20260101.0.shs" 2>/dev/null \
+  | sed '/^#==> CHANGELOG$/,$d' > "${update_home}/.shellscript/downloads/pinned-e2e.sh"
+cp "${SCRIPTS_DIR}/jq.sh" "${update_home}/.shellscript/downloads/jq.sh"
+cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${update_home}/.shellscript/downloads/lib/"
 assert_exit 0 "HOME=${update_home} PATH=${nosudo}:\$PATH bash ${update_home}/.shellscript/bin/load.sh --update 2>/dev/null"
-assert_output "grep '^shared-e2e.sh ' '${LOG_FILE}'" "skipped, use 'load.sh --update-system' to update: requires admin"
+cp "$LOG_FILE" /tmp/e2e-update.log
+assert_output "grep '^shared-e2e.sh ' /tmp/e2e-update.log" "skipped, use 'load.sh --update-system' to update: requires admin"
+assert_output "grep '^pinned-e2e.sh ' /tmp/e2e-update.log" "updated from 20260101.0 to 20260102.0"
+assert_output "grep -A1 '^pinned-e2e.sh ' /tmp/e2e-update.log" "    20260102.0: e2e 20260102.0"
+assert_output "grep '^jq.sh ' /tmp/e2e-update.log" "updated to 20260101.0"
+assert_missing "${update_home}/.shellscript/downloads/lib"
 assert_missing /tmp/e2e-sudo-called
+# Again: what has the version published is not downloaded
+mv "${site}/scripts/pinned-e2e.shs" "${site}/scripts/pinned-e2e.shs.e2e-off"
+assert_exit 0 "HOME=${update_home} PATH=${nosudo}:\$PATH bash ${update_home}/.shellscript/bin/load.sh --update 2>/dev/null"
+assert_output "grep '^pinned-e2e.sh ' '${LOG_FILE}'" "up to date"
+mv "${site}/scripts/pinned-e2e.shs.e2e-off" "${site}/scripts/pinned-e2e.shs"
 # --update-system updates it, with sudo
 assert_exit 0 "${signed_loader} --update-system --dont-run shared-e2e"
-assert_output "cat '${shared}/shared-e2e.sh'" "tampered-e2e"
+assert_output "sed -n 3p '${shared}/shared-e2e.sh'" "shs-version: 20260102.0"
 # One in the cache of the user, from an older loader: runs from there. --update leaves
 # it there; --update-system moves it where every user has it.
-sudo rm -f "${shared}/shared-e2e.sh"
-cp "${site}/scripts/shared-e2e.sh" "${cached}/shared-e2e.sh"
+sudo rm -f "${shared}/shared-e2e.sh" "${shared}/shared-e2e.changelog"
+gpgv --keyring "${site}/byjg.gpg" --output - "${site}/scripts/shared-e2e.shs" 2>/dev/null \
+  | sed '/^#==> CHANGELOG$/,$d' > "${cached}/shared-e2e.sh"
 chmod +x "${cached}/shared-e2e.sh"
 assert_exit 0 "${signed_loader} shared-e2e"
 assert_log "ran from ${cached}"
@@ -565,6 +656,7 @@ assert_exists "${cached}/shared-e2e.sh"
 assert_missing /tmp/e2e-sudo-called
 assert_exit 0 "${signed_loader} --update-system --dont-run shared-e2e"
 assert_exists "${shared}/shared-e2e.sh"
+assert_exists "${shared}/shared-e2e.changelog"
 assert_missing "${cached}/shared-e2e.sh"
 sudo rm -rf "$shared"
 
@@ -591,9 +683,8 @@ assert_missing "${installed}.sig"
 kill "$server"
 unset GNUPGHOME
 cp /tmp/e2e-installed-load.sh "$installed"
-rm -f "${cached}/unsigned-e2e.sh" "${cached}/other-key-e2e.sh"
-cp "${SCRIPTS_DIR}/jq.sh" "${cached}/jq.sh"
-cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${cached}/lib/binary-install.sh"
+rm -rf "${cached}/pinned-e2e.sh" "${cached}/pinned-e2e.changelog" "${init}" "${cached:?}/lib"
+cp "${PACKED_DIR}/jq.sh" "${PACKED_DIR}/jq.changelog" "${cached}/"
 cp /repo/install/load-completion.sh "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 
 # The last step: it downloads what is published, and after it this machine no longer has
@@ -603,13 +694,11 @@ installed="${SHELLSCRIPT_HOME}/bin/load.sh"
 cached="${SHELLSCRIPT_HOME}/downloads"
 working_copy="/tmp/e2e-load.sh"
 cp "$installed" "$working_copy"
-# Only what these steps check: jq and the file it shares, and a script that is not
-# published. Every other script would be one more download of the same kind, through
+# Only what these steps check: jq, and a script that is not published. Every other script would be one more download of the same kind, through
 # the same download() (its retries have a step of their own).
 find "$cached" -maxdepth 1 -name '*.sh' ! -name jq.sh -delete
 echo "# stale-e2e" >> "$installed"
 echo "# stale-e2e" >> "${cached}/jq.sh"
-echo "# stale-e2e" >> "${cached}/lib/binary-install.sh"
 rm -f "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 # As a loader installed before shs: --update creates it
 rm -f "${SHELLSCRIPT_HOME}/bin/shs"
@@ -626,7 +715,7 @@ assert_output "grep '^shs ' /tmp/e2e-update.log" "created, a shortcut for load.s
 assert_output "readlink '${SHELLSCRIPT_HOME}/bin/shs'" "load.sh"
 assert_output "grep '^jq.sh ' /tmp/e2e-update.log" "updated"
 assert_output "grep '^only-here-e2e.sh ' /tmp/e2e-update.log" "could not be downloaded, kept as it is"
-assert_no_output "cat '${installed}' '${cached}/jq.sh' '${cached}/lib/binary-install.sh'" "stale-e2e"
+assert_no_output "cat '${installed}' '${cached}/jq.sh'" "stale-e2e"
 assert_output "head -c 2 '${installed}'; test -x '${installed}' && echo ' executable'" "#! executable"
 assert_exists "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 assert_exists "${cached}/only-here-e2e.sh"

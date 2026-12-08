@@ -32,11 +32,9 @@ set -euo pipefail
 
 # The version of this loader: the build (scripts/build-shs.sh) writes it in what is
 # published; "dev" is the working copy.
-# shellcheck disable=SC2034  # shown by --version
 LOADER_VERSION="dev"
 # What a package (.shs) needs of the loader, its line '# shs-requires-loader: N': raised
 # only when a change of the loader is one a package written for it cannot do without.
-# shellcheck disable=SC2034  # checked when a package is unpacked
 LOADER_API=1
 
 # Root installs for itself, in its own HOME. Never in the HOME of another user, as with
@@ -67,7 +65,9 @@ echo >&2
 
 print_usage() {
   cat <<'USAGE'
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--completion] [--developer <path>] <script> [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh --changelog <script>
+load.sh --version
 
 Options:
   --update           Update the loader and the local cached copies of the scripts.
@@ -86,11 +86,15 @@ Options:
   --installed        List only the scripts installed on this machine, and where: the
                      user's alone, or on the system, for every user
   --completion       Install/update bash completion for load.sh into ~/.shellscript/shellrc/
+  --changelog        Show the changelog of a script: what each of its versions changed
+  --version          Show the version of this loader
   --developer <path> Use a local directory instead of downloading (for development)
   -h, --help         Show this help message
 
 Arguments:
   <script>      The script name (without .sh) to fetch from shellscript.download
+  @<version>    That version of the script (see --changelog), which stays: --update
+                and --upgrade keep it. The script without @ follows the latest again
   [args...]     Optional arguments to pass through to the downloaded script
 
 Signatures:
@@ -111,6 +115,7 @@ LIST=false
 INSTALLED=false
 UPGRADE=false
 COMPLETION=false
+CHANGELOG=false
 DEVELOPER_PATH=""
 SCRIPT_NAME=""
 ARGS=()
@@ -146,6 +151,14 @@ while [[ $# -gt 0 ]]; do
     --completion)
       COMPLETION=true
       shift
+      ;;
+    --changelog)
+      CHANGELOG=true
+      shift
+      ;;
+    --version)
+      echo "load.sh ${LOADER_VERSION} (packages: shs-requires-loader ${LOADER_API})"
+      exit 0
       ;;
     --developer)
       shift
@@ -183,6 +196,21 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# <script>@<version>: that version of the script, pinned: --update and --upgrade keep it
+PIN=""
+if [[ "$SCRIPT_NAME" == *@* ]]; then
+  PIN="${SCRIPT_NAME#*@}"
+  SCRIPT_NAME="${SCRIPT_NAME%%@*}"
+  if [[ ! "$PIN" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    echo "Error: not a version: ${PIN} (the versions are in 'load.sh --changelog ${SCRIPT_NAME}')" >&2
+    exit 2
+  fi
+  if [[ -n "$DEVELOPER_PATH" || "$UPGRADE" == true || "$CHANGELOG" == true ]]; then
+    echo "Error: @${PIN}: a version is only for running a script, not with --developer, --upgrade or --changelog" >&2
+    exit 2
+  fi
+fi
 
 # This loader, by its path: to ask a script for its manifest
 LOADER_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -485,6 +513,45 @@ script_path() {
   else printf '%s/%s.sh\n' "$USER_SCRIPTS_DIR" "$1"; fi
 }
 
+# shs_version <file>: the version of a script this machine has, its line '# shs-version:'
+# (line 3 of a package); nothing for one an older loader downloaded, with its lib next to it
+shs_version() { sed -n '3s/^# shs-version: //p' "$1" 2>/dev/null || true; }
+# pin_of <file>: the version a script is pinned at (<script>@<version>), or nothing
+pin_of() { cat "${1%.sh}.pin" 2>/dev/null || true; }
+
+# download_package <url> <dir>: the package of a script (.shs), checked: what it unpacks to
+# is <dir>/script.sh and <dir>/changelog. It is signed inside (clearsigned): gpgv gives back
+# what was signed, and only that. Fails, writing nothing, when it cannot be downloaded,
+# is not signed by the key above, or needs a newer loader.
+download_package() {
+  local url="$1" dir="$2" requires
+  if ! command -v gpgv >/dev/null 2>&1; then
+    err "gpgv is needed to check the signature of what comes from shellscript.download: install it (apt install gpgv, dnf install gnupg2, apk add gpgv)"
+    return 1
+  fi
+  if ! download "$url" "${dir}/package" 2>/dev/null; then
+    err "Failed to download ${url}"
+    return 1
+  fi
+  base64 -d <<<"$SHELLSCRIPT_SIGNING_KEY" > "${dir}/key"
+  if ! gpgv --keyring "${dir}/key" --output "${dir}/checked" "${dir}/package" >/dev/null 2>&1 \
+      || ! grep -qx '#==> CHANGELOG' "${dir}/checked"; then
+    err "${url} is not signed by the key of shellscript.download: not used"
+    rm -f "${dir}/package" "${dir}/key" "${dir}/checked"
+    return 1
+  fi
+  requires="$(sed -n '4s/^# shs-requires-loader: //p' "${dir}/checked")"
+  if [[ ! "$requires" =~ ^[0-9]+$ ]] || (( requires > LOADER_API )); then
+    err "$(basename "$url" .shs) needs a newer load.sh: run 'load.sh --update'"
+    rm -f "${dir}/package" "${dir}/key" "${dir}/checked"
+    return 1
+  fi
+  sed '/^#==> CHANGELOG$/,$d' "${dir}/checked" > "${dir}/script.sh"
+  sed '1,/^#==> CHANGELOG$/d' "${dir}/checked" > "${dir}/changelog"
+  chmod +x "${dir}/script.sh"
+  rm -f "${dir}/package" "${dir}/key" "${dir}/checked"
+}
+
 # script_names: the scripts this machine has, each once
 script_names() {
   local dir file
@@ -508,13 +575,15 @@ script_names() {
 # folder of the tool itself, such a link is not ours to read (~/.nvm/current is a Node).
 # script_manifest <script>: prints the manifest of a script this machine has, or nothing
 script_manifest() {
-  local name="$1" file manifest
+  local name="$1" file manifest pin
   file="$(script_path "$name")"
   [[ -f "$file" ]] || return 0
   # Asking for the manifest runs the script: one that does not know --manifest would do
   # what it does by default, which is to install
   grep -q -- '--manifest' "$file" || return 0
-  manifest="$("$LOADER_SELF" ${DEVELOPER_PATH:+--developer "$DEVELOPER_PATH"} "$name" -- --manifest 2>/dev/null)" || return 0
+  # At the version it is pinned at: without @, the loader would follow the latest again
+  pin="$(pin_of "$file")"
+  manifest="$("$LOADER_SELF" ${DEVELOPER_PATH:+--developer "$DEVELOPER_PATH"} "${name}${pin:+@${pin}}" -- --manifest 2>/dev/null)" || return 0
   [[ "$manifest" == *"FOLDERS="* ]] || return 0
   printf '%s\n' "$manifest"
 }
@@ -594,9 +663,11 @@ system_users() {
 # What is installed, from the scripts this machine has: it needs no network. WHERE says
 # whether it is the user's alone, or on the system, for every user (a script with
 # SYSTEM_SCRIPT=yes); what another user installed there is listed too: "system (by jg)".
-INSTALLED_FORMAT="%-16s %-10s %-8s %s\n"
+# SCRIPT VERSION is the version of the script itself, @<version> when it is pinned, and
+# "-" for one an older loader downloaded.
+INSTALLED_FORMAT="%-16s %-10s %-8s %-14s %s\n"
 list_installed() {
-  local file name state where users desc any=""
+  local file name state where users desc version pin any=""
   while IFS= read -r name <&3; do
     file="$(script_path "$name")"
     where="user"
@@ -609,12 +680,15 @@ list_installed() {
     [[ -n "$state" ]] || continue
     if [[ -z "$any" ]]; then
       # shellcheck disable=SC2059  # the format is a constant
-      printf "$INSTALLED_FORMAT" "SCRIPT" "INSTALLED" "WHERE" "DESCRIPTION"
-      printf "$INSTALLED_FORMAT" "----------------" "----------" "--------" "-----------"
+      printf "$INSTALLED_FORMAT" "SCRIPT" "INSTALLED" "WHERE" "SCRIPT VERSION" "DESCRIPTION"
+      printf "$INSTALLED_FORMAT" "----------------" "----------" "--------" "--------------" "-----------"
       any=yes
     fi
     desc="$(sed -n '2s/^# *//p' "$file")"
-    printf "$INSTALLED_FORMAT" "$name" "$state" "$where" "${desc#"${name}.sh: "}"
+    version="$(shs_version "$file")"
+    pin="$(pin_of "$file")"
+    [[ -z "$pin" ]] || version="@${pin}"
+    printf "$INSTALLED_FORMAT" "$name" "$state" "$where" "${version:--}" "${desc#"${name}.sh: "}"
   done 3< <(script_names)
   [[ -n "$any" ]] || echo "Nothing installed with load.sh on this machine." >&2
 }
@@ -652,15 +726,16 @@ if [[ "${INSTALLED}" == true ]]; then
 fi
 
 # 'load.sh --update' without a script: the loader, its completion and every script this
-# machine has downloaded, with the files they share. Nothing is run: a tool is brought to
-# a newer version by running its script, which this does not do.
+# machine has downloaded. Nothing is run: a tool is brought to a newer version by running
+# its script, which this does not do. Which scripts have a newer version is in one file,
+# versions.txt: only those are downloaded, and a pinned one (<script>@<version>) is not.
+# shellcheck disable=SC2059  # the format is a constant
 update_all() {
   local base="https://shellscript.download" home="$HOME/.shellscript"
-  local loader="${home}/bin/load.sh" file name before state code update="--update"
+  local loader="${home}/bin/load.sh" file name before have latest pin state code update="--update"
   local format="%-22s %s\n"
   [[ "$UPDATE_SYSTEM" != true ]] || update="--update-system"
 
-  # shellcheck disable=SC2059  # the format is a constant
   if state="$(replace_file "${base}/scripts/load.sh" "$loader")"; then
     chmod +x "$loader"
     printf "$format" "load.sh" "$state"
@@ -679,23 +754,68 @@ update_all() {
     printf "$format" "completion" "could not be downloaded, kept as it is"
   fi
 
-  # Each script goes through the loader just updated, which also downloads the file it
-  # shares with other scripts. A script shared on the system may move, with
-  # --update-system: the cksum is of the file wherever it is.
+  local versions
+  versions="$(mktemp -d)"
+  download_signed "${base}/scripts/versions.txt" "${versions}/versions.txt" 2>/dev/null || : >"${versions}/versions.txt"
+
+  # A script with a newer version, or none (an older loader downloaded it), goes through the
+  # loader just updated; "updated" is a file that changed. One shared on the system may
+  # move, with --update-system: it is read wherever it is.
   while IFS= read -r name <&3; do
-    before="$(cksum < "$(script_path "$name")")"
+    file="$(script_path "$name")"
+    before="$(cksum < "$file")"
+    have="$(shs_version "$file")"
+    pin="$(pin_of "$file")"
+    latest="$(awk -v name="$name" '$1 == name { print $2 }' "${versions}/versions.txt")"
+    if [[ -n "$pin" ]]; then
+      printf "$format" "${name}.sh" "pinned at ${pin}, kept"
+      continue
+    fi
+    if [[ -z "$latest" ]]; then
+      # A script that left the catalog, or a download that failed: the same answer
+      printf "$format" "${name}.sh" "could not be downloaded, kept as it is"
+      continue
+    fi
+    if [[ "$have" == "$latest" ]]; then
+      printf "$format" "${name}.sh" "up to date"
+      continue
+    fi
     code=0
     "$loader" "$update" --dont-run "$name" >/dev/null 2>&1 || code=$?
     if [[ "$code" == 0 ]]; then
-      if [[ "$(cksum < "$(script_path "$name")")" == "$before" ]]; then state="up to date"; else state="updated"; fi
+      file="$(script_path "$name")"
+      if [[ "$(cksum < "$file")" == "$before" ]]; then
+        printf "$format" "${name}.sh" "up to date"
+        continue
+      fi
+      latest="$(shs_version "$file")"
+      printf "$format" "${name}.sh" "updated${have:+ from ${have}}${latest:+ to ${latest}}"
+      # What changed since the version it had: the lines of the changelog before it
+      if [[ -n "$have" ]]; then
+        sed "/^${have//./\\.}:/,\$d; s/^/    /" "${file%.sh}.changelog" 2>/dev/null || true
+      fi
     elif [[ "$code" == 4 ]]; then
-      state="skipped, use 'load.sh --update-system' to update: requires admin"
+      printf "$format" "${name}.sh" "skipped, use 'load.sh --update-system' to update: requires admin"
     else
-      # A script that left the catalog, or a download that failed: the same answer
-      state="could not be downloaded, kept as it is"
+      printf "$format" "${name}.sh" "could not be downloaded, kept as it is"
     fi
-    printf "$format" "${name}.sh" "$state"
   done 3< <(script_names)
+
+  rm -rf "$versions"
+  remove_unused_lib "$USER_SCRIPTS_DIR" ""
+  if [[ "$UPDATE_SYSTEM" == true ]]; then remove_unused_lib "$SYSTEM_SCRIPTS_DIR" "$(sudo_cmd)"; fi
+}
+
+# remove_unused_lib <folder> <root_cmd>: the lib folder an older loader kept next to its
+# scripts, once none of them sources a file there any more: a package has its lib in it
+remove_unused_lib() {
+  local dir="$1" root_cmd="$2" file
+  [[ -d "${dir}/lib" ]] || return 0
+  for file in "$dir"/*.sh; do
+    # shellcheck disable=SC2016  # the line itself, $ included
+    if [[ -f "$file" ]] && grep -qx 'source "\$SHARED_LIB"' "$file"; then return 0; fi
+  done
+  $root_cmd rm -rf "${dir}/lib"
 }
 
 # Where the loader keeps the arguments each script was last installed with
@@ -706,7 +826,7 @@ saved_arguments_file() { echo "$HOME/.shellscript/downloads/$1.args"; }
 # something to do to it (UPGRADE=no): its arguments are commands, not what to install.
 upgrade_installed() {
   local only="$1"
-  local name manifest saved users upgraded="" failed="" left="" any=""
+  local name manifest saved users pin upgraded="" failed="" left="" any=""
   local -a arguments
 
   while IFS= read -r name <&3; do
@@ -737,7 +857,9 @@ upgrade_installed() {
     else
       echo "== ${name}: installed before the arguments were kept, with the defaults"
     fi
-    if "$LOADER_SELF" ${DEVELOPER_PATH:+--developer "$DEVELOPER_PATH"} "$name" -- ${arguments[@]+"${arguments[@]}"}; then
+    # A pinned script is installed again at its version: without @ it would follow the latest
+    pin="$(pin_of "$(script_path "$name")")"
+    if "$LOADER_SELF" ${DEVELOPER_PATH:+--developer "$DEVELOPER_PATH"} "${name}${pin:+@${pin}}" -- ${arguments[@]+"${arguments[@]}"}; then
       upgraded+=" ${name}"
     else
       failed+=" ${name}"
@@ -774,13 +896,35 @@ if [[ "${COMPLETION}" == true ]]; then
   exit 0
 fi
 
+# 'load.sh --changelog <script>': the changelog of the version this machine has, or of the
+# one published when it has none
+if [[ "${CHANGELOG}" == true ]]; then
+  if [[ -z "${SCRIPT_NAME}" ]]; then
+    echo "Error: --changelog needs a script: load.sh --changelog <script>" >&2
+    exit 2
+  fi
+  file="$(script_path "$SCRIPT_NAME")"
+  if [[ -f "${file%.sh}.changelog" ]]; then
+    cat "${file%.sh}.changelog"
+    exit 0
+  fi
+  if [[ -n "${DEVELOPER_PATH}" ]]; then
+    echo "Error: a script of --developer has no changelog: the build makes it, from git" >&2
+    exit 1
+  fi
+  CHANGELOG_DIR="$(mktemp -d)"
+  trap 'rm -rf "$CHANGELOG_DIR"' EXIT
+  download_signed "https://shellscript.download/scripts/${SCRIPT_NAME}.changelog.txt" "${CHANGELOG_DIR}/changelog" || exit 3
+  cat "${CHANGELOG_DIR}/changelog"
+  exit 0
+fi
+
 if [[ -z "${SCRIPT_NAME}" ]]; then
   echo "Error: <script> is required." >&2
   echo >&2
   print_usage >&2
   exit 2
 fi
-
 if [[ -n "${DEVELOPER_PATH}" ]]; then
   DEST_PATH="${DEVELOPER_PATH}/${SCRIPT_NAME}.sh"
   if [[ ! -f "${DEST_PATH}" ]]; then
@@ -789,18 +933,34 @@ if [[ -n "${DEVELOPER_PATH}" ]]; then
   fi
 else
   # A script that changes the system (SYSTEM_SCRIPT=yes) is there once for every user,
-  # owned by root (script_path); any other one is in the cache of the user
+  # owned by root (script_path); any other one is in the cache of the user. Next to it,
+  # <script>.changelog, and <script>.pin when it is pinned.
   DEST_DIR="$USER_SCRIPTS_DIR"
   DEST_PATH="$(script_path "$SCRIPT_NAME")"
   USER_PATH="${DEST_DIR}/${SCRIPT_NAME}.sh"
   SYSTEM_PATH="${SYSTEM_SCRIPTS_DIR}/${SCRIPT_NAME}.sh"
-  URL="https://shellscript.download/scripts/${SCRIPT_NAME}.sh"
 
-  # shared_lib_of <script>: the file it shares with other scripts (public/scripts/lib),
-  # named by its SHARED_LIB line, or nothing
+  # shared_lib_of <script>: the file a script of an older loader shares with other
+  # scripts (public/scripts/lib), named by its SHARED_LIB line, or nothing. A package has
+  # it inside.
   shared_lib_of() { sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "$1"; }
   # same_file <a> <b>: both there, with the same content (cksum: no diffutils needed)
   same_file() { [[ -f "$1" && -f "$2" && "$(cksum < "$1")" == "$(cksum < "$2")" ]]; }
+
+  # set_pin <script file> [version]: the version it is pinned at, or none. With sudo for
+  # a script shared on the system.
+  set_pin() {
+    local pin_file="${1%.sh}.pin" root_cmd=""
+    if [[ "$1" == "$SYSTEM_PATH" ]]; then
+      root_cmd="$(sudo_cmd)"
+      [[ -z "$root_cmd" ]] || require_cmd sudo
+    fi
+    if [[ -n "${2:-}" ]]; then
+      [[ "$(pin_of "$1")" == "$2" ]] || printf '%s\n' "$2" | $root_cmd tee "$pin_file" >/dev/null
+    elif [[ -f "$pin_file" ]]; then
+      $root_cmd rm -f "$pin_file"
+    fi
+  }
 
   # A system script just downloaded, and checked, in NEW_DIR. Nothing is written when it
   # is the one this machine has. Otherwise it goes where every user has it, with sudo:
@@ -811,10 +971,9 @@ else
     root_cmd="$(sudo_cmd)"
     # One in the cache of the user, from before, until it is shared
     [[ -f "$current" ]] || current="$USER_PATH"
-    if same_file "${NEW_DIR}/script.sh" "$current" \
-        && { [[ -z "$shared_lib" ]] || same_file "${NEW_DIR}/${shared_lib}" "$(dirname "$current")/${shared_lib}"; }; then
+    if same_file "${NEW_DIR}/script.sh" "$current"; then
       if [[ "$current" == "$SYSTEM_PATH" ]]; then
-        rm -f "$USER_PATH"
+        rm -f "$USER_PATH" "${USER_PATH%.sh}.changelog" "${USER_PATH%.sh}.pin"
         DEST_PATH="$SYSTEM_PATH"
         return 0
       fi
@@ -831,46 +990,57 @@ else
     [[ -z "$root_cmd" ]] || require_cmd sudo
     echo "Sharing ${SCRIPT_NAME}.sh with every user of this machine: ${SYSTEM_SCRIPTS_DIR}" >&2
     $root_cmd install -D -m 755 "${NEW_DIR}/script.sh" "$SYSTEM_PATH" || exit 3
-    if [[ -n "$shared_lib" ]]; then
-      $root_cmd install -D -m 644 "${NEW_DIR}/${shared_lib}" "${SYSTEM_SCRIPTS_DIR}/${shared_lib}" || exit 3
-    fi
-    rm -f "$USER_PATH"
+    $root_cmd install -D -m 644 "${NEW_DIR}/changelog" "${SYSTEM_PATH%.sh}.changelog" || exit 3
+    rm -f "$USER_PATH" "${USER_PATH%.sh}.changelog" "${USER_PATH%.sh}.pin"
     DEST_PATH="$SYSTEM_PATH"
   }
 
+  # The version to have: the one given (@); with --update, the one it is pinned at;
+  # otherwise the latest
+  pinned="$(pin_of "$DEST_PATH")"
+  want="$PIN"
+  [[ -n "$want" || "$UPDATE" != true ]] || want="$pinned"
+  have="$(shs_version "$DEST_PATH")"
+  URL="https://shellscript.download/scripts/${SCRIPT_NAME}${want:+@${want}}.shs"
+
+  fetch=""
   if [[ "${UPDATE}" == true || ! -f "${DEST_PATH}" ]]; then
-    # Downloaded, with the file it shares, and checked, before anything is replaced
+    fetch=yes
+  elif [[ -n "$PIN" && "$PIN" != "$have" ]]; then
+    fetch=yes
+  elif [[ -z "$PIN" && -n "$pinned" ]]; then
+    # Pinned, and asked for without a version: it follows the latest again
+    fetch=yes
+  elif [[ -z "$have" ]]; then
+    # Downloaded by an older loader, the file it shares next to it: missing, it is the
+    # package that brings it now
+    shared_lib="$(shared_lib_of "${DEST_PATH}")"
+    [[ -z "${shared_lib}" || -f "$(dirname "${DEST_PATH}")/${shared_lib}" ]] || fetch=yes
+  fi
+
+  if [[ -n "$fetch" ]]; then
+    # Downloaded and checked before anything is replaced
     echo "Fetching: ${URL}" >&2
     NEW_DIR="$(mktemp -d)"
     trap 'rm -rf "$NEW_DIR"' EXIT
-    download_signed "${URL}" "${NEW_DIR}/script.sh" || exit 3
-    chmod +x "${NEW_DIR}/script.sh"
-    shared_lib="$(shared_lib_of "${NEW_DIR}/script.sh")"
-    if [[ -n "${shared_lib}" ]]; then
-      download_signed "https://shellscript.download/scripts/${shared_lib}" "${NEW_DIR}/${shared_lib}" || exit 3
-    fi
+    download_package "${URL}" "${NEW_DIR}" || exit 3
     if grep -qx 'SYSTEM_SCRIPT=yes' "${NEW_DIR}/script.sh"; then
       share_downloaded
     else
-      mkdir -p "${DEST_DIR}/lib"
+      mkdir -p "${DEST_DIR}"
       mv "${NEW_DIR}/script.sh" "$USER_PATH"
-      [[ -z "${shared_lib}" ]] || mv "${NEW_DIR}/${shared_lib}" "${DEST_DIR}/${shared_lib}"
+      mv "${NEW_DIR}/changelog" "${USER_PATH%.sh}.changelog"
       DEST_PATH="$USER_PATH"
     fi
-  else
-    # The file it shares, missing next to it: downloaded again
-    shared_lib="$(shared_lib_of "${DEST_PATH}")"
-    if [[ -n "${shared_lib}" && ! -f "$(dirname "${DEST_PATH}")/${shared_lib}" ]]; then
-      download_signed "https://shellscript.download/scripts/${shared_lib}" "${DEST_DIR}/${shared_lib}" || exit 3
-      if [[ "$DEST_PATH" == "$SYSTEM_PATH" ]]; then
-        root_cmd="$(sudo_cmd)"
-        [[ -z "$root_cmd" ]] || require_cmd sudo
-        $root_cmd install -D -m 644 "${DEST_DIR}/${shared_lib}" "${SYSTEM_SCRIPTS_DIR}/${shared_lib}" || exit 3
-      fi
-    fi
+  fi
+
+  # Pinned with @, kept by --update, and no longer without @
+  if [[ -n "$PIN" ]]; then
+    set_pin "$DEST_PATH" "$PIN"
+  elif [[ "${UPDATE}" != true ]]; then
+    set_pin "$DEST_PATH"
   fi
 fi
-
 # What the scripts install to ${SHELLSCRIPT_BIN} must be found by the ones that run next
 case ":${PATH}:" in
   *":${SHELLSCRIPT_BIN}:"*) ;;
