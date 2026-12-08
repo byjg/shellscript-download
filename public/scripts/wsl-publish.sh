@@ -44,6 +44,17 @@ UNINSTALL_CMD=uninstall
 MANIFEST
 }
 
+# What the scripts do in WSL (is_wsl2), shared with them.
+# load.sh downloads it with this script, from the name in the line below; a loader
+# older than that leaves it missing.
+SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/system-packages.sh"
+if [[ ! -f "$SHARED_LIB" ]]; then
+  echo "Error: lib/system-packages.sh, which this script needs, is missing: run 'load.sh --update'" >&2
+  exit 3
+fi
+# shellcheck source=lib/system-packages.sh
+source "$SHARED_LIB"
+
 # Parse flags
 DRY_RUN=0
 UNINSTALL=0
@@ -66,8 +77,6 @@ PORTS_STATE="${STATE_DIR}/ports.conf"
 MODE_STATE="${STATE_DIR}/previous-networking-mode"
 # The VM creator id of WSL, which its Hyper-V firewall rules are given
 WSL_VM_CREATOR='{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
-
-is_wsl2() { grep -qi 'microsoft.*wsl2' /proc/sys/kernel/osrelease 2>/dev/null; }
 
 # win_cmd "<command>": a command of cmd.exe, run from a Windows folder (cmd.exe does not
 # start in a folder of Linux), without the carriage returns of Windows

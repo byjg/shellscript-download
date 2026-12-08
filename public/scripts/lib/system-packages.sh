@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # system-packages.sh: code shared by the scripts that install distro packages
-# (qemu.sh, podman.sh, buildah.sh, byjg-repo.sh, nerdctl.sh). Sourced, never run.
+# (qemu.sh, podman.sh, buildah.sh, byjg-repo.sh, nerdctl.sh, ssh-server.sh, docker.sh),
+# and what they do in WSL (wsl-publish.sh too). Sourced, never run.
 #
 # Every install is recorded in a state file, so the script's uninstall hook removes
 # only the packages it installed and leaves the ones that were already there. The
@@ -149,4 +150,30 @@ docker_command_write() {
     chmod +x "$DOCKER_WRAPPER"
   fi
   log "The 'docker' command now runs $1."
+}
+
+# --- WSL ---------------------------------------------------------------------
+# is_wsl2: inside WSL 2 on Windows, whose kernel says so in its release
+# (5.15.167.4-microsoft-standard-WSL2). WSL 1 ("4.4.0-19041-Microsoft") has no systemd,
+# and is not counted.
+is_wsl2() { grep -qi 'microsoft.*wsl2' /proc/sys/kernel/osrelease 2>/dev/null; }
+
+# wsl_systemd_on: in WSL 2 without systemd running, turns it on in /etc/wsl.conf, for
+# the services to start with the distro. True when it did: WSL has to start again
+# (wsl_restart_hint). Anywhere else it does nothing.
+wsl_systemd_on() {
+  is_wsl2 && [[ ! -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1 || return 1
+  log "Turning on systemd in /etc/wsl.conf, which starts the services with the distro"
+  if grep -qE '^[[:space:]]*systemd[[:space:]]*=' /etc/wsl.conf 2>/dev/null; then
+    run "${SUDO} sed -i -E 's/^[[:space:]]*systemd[[:space:]]*=.*/systemd=true/' /etc/wsl.conf"
+  elif grep -q '^\[boot\]' /etc/wsl.conf 2>/dev/null; then
+    run "${SUDO} sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf"
+  else
+    run "printf '\n[boot]\nsystemd=true\n' | ${SUDO} tee -a /etc/wsl.conf >/dev/null"
+  fi
+}
+
+# wsl_restart_hint <service>: what starts systemd, and the service with it
+wsl_restart_hint() {
+  log "To start systemd, and $1 with it: run 'wsl.exe --shutdown' in Windows, then open the distro again."
 }

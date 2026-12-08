@@ -33,6 +33,11 @@ it in place. Run again, the installer does not run when Docker is installed: the
 package manager upgrades it (apt upgrade, dnf upgrade). The 'docker' group is set up
 each time.
 
+In WSL 2 (only there), the Docker Engine needs systemd: when it is off, it is turned on
+in /etc/wsl.conf, and starts with the distro once WSL starts again (wsl.exe --shutdown).
+Docker Desktop is not needed. To reach the published ports from the other machines:
+load.sh wsl-publish -- --port <port>
+
 Examples:
   load.sh docker
   load.sh docker -- --dry-run

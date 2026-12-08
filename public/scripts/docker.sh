@@ -28,6 +28,11 @@ it in place. Run again, the installer does not run when Docker is installed: the
 package manager upgrades it (apt upgrade, dnf upgrade). The 'docker' group is set up
 each time.
 
+In WSL 2 (only there), the Docker Engine needs systemd: when it is off, it is turned on
+in /etc/wsl.conf, and starts with the distro once WSL starts again (wsl.exe --shutdown).
+Docker Desktop is not needed. To reach the published ports from the other machines:
+load.sh wsl-publish -- --port <port>
+
 Examples:
   load.sh docker
   load.sh docker -- --dry-run
@@ -42,6 +47,17 @@ FOLDERS=$HOME/.docker
 SHELLRC_FILE=
 MANIFEST
 }
+
+# Code shared with the other scripts that install distro packages, and what they do in WSL.
+# load.sh downloads it with this script, from the name in the line below; a loader
+# older than that leaves it missing.
+SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/system-packages.sh"
+if [[ ! -f "$SHARED_LIB" ]]; then
+  echo "Error: lib/system-packages.sh, which this script needs, is missing: run 'load.sh --update'" >&2
+  exit 3
+fi
+# shellcheck source=lib/system-packages.sh
+source "$SHARED_LIB"
 
 # Parse flags
 DRY_RUN=0
@@ -69,8 +85,6 @@ if ! declare -F system_user_add >/dev/null; then
   exit 3
 fi
 
-SUDO="$(sudo_cmd)"
-
 # Preconditions
 require_downloader
 [[ -z "$SUDO" ]] || require_cmd sudo
@@ -87,6 +101,10 @@ fi
 # An older version kept the installer in the cache of the loader, where it is not a
 # script of the catalog
 [[ ! -f "${SHELLSCRIPT_DOWNLOADS}/get-docker.sh" ]] || run "rm -f \"${SHELLSCRIPT_DOWNLOADS}/get-docker.sh\""
+
+# WSL 2: the Docker Engine is a service of systemd, which WSL may not run
+wsl_restart=0
+if wsl_systemd_on; then wsl_restart=1; fi
 
 if [[ "$FORCE" != "1" ]] && command -v docker >/dev/null 2>&1; then
   log "$(docker --version) is already installed: the package manager upgrades it (apt upgrade, dnf upgrade). --force runs its installer again."
@@ -146,3 +164,4 @@ run "chown \"$(id -un)\":\"$(id -gn)\" \"$HOME/.docker\" -R" || true
 system_user_add docker
 
 log "Done."
+[[ "$wsl_restart" != "1" ]] || wsl_restart_hint "the Docker Engine"
