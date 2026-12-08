@@ -39,9 +39,10 @@ load.sh --developer ~/src/shellscript-download/public/scripts qemu -- start --im
 
 ## Test a change to `load.sh` itself
 
-The loader you have installed is `$HOME/.shellscript/bin/load.sh`, and it only changes when you
-reinstall it. To try a change to the loader, run the copy in the repository, with
-`--developer` so that the scripts come from the working tree as well:
+The loader you have installed is `$HOME/.shellscript/loader/load.sh` (`$HOME/.shellscript/bin/load.sh`
+is a link to it), and it only changes with `load.sh --update`, to the published version. To try a
+change to the loader, run the copy in the repository, with `--developer` so that the scripts come
+from the working tree as well:
 
 ```bash
 bash ./public/scripts/load.sh --developer ./public/scripts qemu -- list

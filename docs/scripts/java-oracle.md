@@ -50,4 +50,4 @@ Note:
   For production use, please review Oracle's licensing terms.
 ```
 
-[Script page](https://shellscript.download/scripts/java-oracle) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-oracle.sh)
+[Script page](https://shellscript.download/scripts/java-oracle) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-oracle.sh) · [Changelog](https://shellscript.download/scripts/java-oracle.changelog.txt)

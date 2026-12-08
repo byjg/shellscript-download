@@ -108,7 +108,7 @@ following so scripts can use them without redeclaring:
 | `fetch "<url>"`, `download "<url>" "<file>"` | Read a URL to stdout, or save it to a file, with curl or wget. One that fails is tried again, 3 times in all, 2 seconds apart, and ends with the exit code of the last attempt. With `GITHUB_TOKEN` set they send it to `api.github.com`, and to no other host |
 | `github_latest_tag jqlang/jq` | Prints the tag of the latest release of a GitHub repository (`jq-1.8.2`). It reads where `github.com/<owner>/<repo>/releases/latest` redirects to, with `final_url "<url>"`, so it costs no request of the GitHub API, which allows 60 an hour. Loaders older than it do not have it: fall back to the API, as `maven.sh` does |
 | `already_installed "<url>" <file>`, `record_installed "<url>" <file>` | For a script that only knows the version by downloading: `record_installed` writes down what the URL served when it was installed, and `already_installed` is true while the URL still serves that, so the script can skip the download. See `aws-cli.sh` |
-| `require_script jq` | Runs `load.sh jq` unless the `jq` command is already on `PATH`. A second argument names the command when it differs from the script |
+| `require_script jq` | Runs `load.sh jq` (at its pinned version, if it is pinned) unless the `jq` command is already on `PATH`. A second argument names the command when it differs from the script |
 | `SUDO="$(sudo_cmd)"` | What goes before a command to run it as root: nothing for root, `sudo` for anyone else. Set once; then `run "${SUDO} apt-get …"`. Check that sudo is there only before what needs it, `[[ -z "$SUDO" ]] \|\| require_cmd sudo`: a run that needs no sudo works where it is not installed |
 
 `log` and `err` use `basename "$0"` so the script name in the output is always correct.
@@ -168,11 +168,14 @@ the removal do, so that it never asks for sudo. `lib/system-packages.sh` stops w
 | `SHELLSCRIPT_HOME` | `$HOME/.shellscript` | Base directory for all installations |
 | `SHELLSCRIPT_BIN` | `$HOME/.shellscript/bin` | Wrapper scripts (on `PATH` via the loader) |
 | `SHELLSCRIPT_SHELLRC` | `$HOME/.shellscript/shellrc` | Shell init snippets sourced at login |
-| `SHELLSCRIPT_DOWNLOADS` | `$HOME/.shellscript/downloads` | Cached script downloads |
+| `SHELLSCRIPT_DOWNLOADS` | `$HOME/.shellscript/downloads` | Cached script downloads (mode 700: the user's alone) |
 | `SHELLSCRIPT_SYSTEM_HOME` | `/var/lib/shellscript` | State of what the scripts installed on the system, for every user (see above) |
 
 All four directories are created by `load.sh` before `exec`, so scripts don't need to
 `mkdir -p` them (though doing so is harmless).
+
+`load.sh` keeps its folders (`~/.shellscript`, `bin`, `loader`, `shellrc`) writable by the user
+alone, whatever the umask, and the cache (`downloads`) the user's alone (700).
 
 **Use these variables for paths instead of hardcoding `$HOME/.shellscript/…`:**
 
@@ -259,7 +262,9 @@ npm run build
 This runs the generator automatically (`prebuild` hook) and produces:
 - `src/generated/` — detail pages, route registry and list (not committed)
 - `docs/scripts/<name>.md` — documentation page (do not edit manually, committed)
-- `public/install/load-completion.sh` — bash completion (do not edit manually, committed)
+- `public/install/load-completion.sh` — bash completion, for loaders older than the one that
+  writes it (`load.sh --completion`): the same file, written from `load.sh` (do not edit manually,
+  committed). It lists no script, so a new script does not change it
 - `dist/scripts/<name>.html` — static HTML
 
 ### Preview the site locally
@@ -280,12 +285,63 @@ A script that uses a file it shares with other scripts (`public/scripts/lib/`) n
 SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/docker-wrapper.sh"
 ```
 
-The loader reads that line and downloads the file next to the script, in
-`$HOME/.shellscript/downloads/lib`, with the script and whenever it is missing. It checks its
-signature like the one of the script: everything the loader downloads from shellscript.download is
-signed when the site is deployed (see [Deployment](#deployment)). With `--developer`, the file is
-read from the local folder. The script itself only stops, saying to run `load.sh --update`, when
-the file is not there: a loader older than that does not download it.
+The build pastes that file into the package of the script (see below), which is what the loader
+downloads: the script always runs with the version of the file it was built with. With
+`--developer`, the file is read from the local folder. The script itself only stops, saying to run
+`load.sh --update`, when the file is not there: a loader older than the packages downloads it next
+to the script, and the scripts stay published as they are for those loaders.
+
+## Packages, versions and changelogs
+
+`npm run build` also publishes each script as a package, `scripts/<name>.shs`
+(`scripts/build-shs.sh`, which packs with `scripts/pack-shs.sh`): one file with the script, its lib
+pasted in where the script sources it, its version and its changelog. On the site it is signed
+inside the file (`gpg --clearsign`). The loader downloads the package, and keeps the script in
+`$HOME/.shellscript/downloads/<name>.sh` with its changelog next to it (`<name>.changelog`); the
+scripts and their `.sig` stay published for the loaders older than the packages.
+
+- `load.sh <script>@<version>` runs that version, and pins it: `--update` and `--upgrade` keep
+  it (`<name>.pin`, which `remove --purge` forgets). `load.sh <script>` follows the latest again.
+- `load.sh --update` downloads `versions.txt`, then only the scripts with a newer version, and
+  shows the lines of their changelog since the version they had.
+- `load.sh --outdated` lists the scripts with a newer version published, what `--update` would
+  download, and downloads nothing but `versions.txt`.
+- `load.sh --changelog <script>` and `load.sh --version`.
+- The loader is a package too: `load.shs`, kept in `$HOME/.shellscript/loader/` (out of the
+  cache), with `$HOME/.shellscript/bin/load.sh` a link to it. The installer and `--update`
+  install it like a script; `load.sh --dont-run load@<version>` pins it (a loader older than
+  that folder cannot be pinned: it would not keep its pin), and `load.sh --dont-run load`
+  follows the latest again.
+- The completion lists nothing: at each Tab it reads what this machine has. Before `--`, the
+  options of the loader and the scripts (the cache, the system, and `versions.txt`, kept in the
+  cache by `--update` and `--outdated`); after `--`, the options of the script, from the usage
+  of its file, which is not run, or from `completion.txt` (the same options of every script
+  published, kept in the cache by the installer and `--update`) for one the machine does not
+  have. `load.sh --completion` writes it from the loader, and `--update` writes it again.
+
+Nothing is written by hand, and nothing is committed: both come from git.
+
+- **Version:** `YYYYMMDD.n`, the UTC date of the last merge into `main` (its first-parent line)
+  that changed the script or its lib, and `n` the merges before it that day. A change of a lib is
+  a new version of every script that has it. With changes not committed, `.dirty` is added.
+- **Changelog:** a line `<version>: <description>` for each of those merges, the newest first,
+  described by the title of the pull request (a commit made on `main`: its subject). Give a pull
+  request a title that says what changed for the user of the script.
+- **Loader:** a script that needs something a loader added later declares it in a line
+  `REQUIRES_LOADER=<N>` (the `LOADER_API` of that `load.sh`); the default is 1.
+
+Each version stays published, as `scripts/<name>@<version>.shs`. A deploy replaces the whole
+site, so the build makes them all again, each from the merge that made it, with the changelog up
+to it: the same history gives the same files. A version merged before the packages existed (no
+`scripts/pack-shs.sh` in its merge) is not published.
+
+The build also writes `scripts/versions.txt` (`<name> <version>` of each script),
+`scripts/completion.txt` (`<name> <option>...` of each script, read from its usage as the
+completion reads it) and `scripts/<name>.changelog.txt`, and the version of the loader in its `LOADER_VERSION` line. So
+that the package is the script, the build refuses a script or lib with spaces at the end of a
+line (which a clearsigned file does not keep) or with a line starting with `#==> ` (which the
+package uses).
+`tests_build/build-shs.sh` tests all of that.
 
 ## Scripts that depend on another script
 
@@ -296,7 +352,8 @@ A script that needs a tool installed by another script of the catalog calls `req
 if declare -F require_script >/dev/null; then require_script jq; else require_cmd jq; fi
 ```
 
-`require_script jq` does nothing when `jq` is already available, and runs `load.sh jq` otherwise.
+`require_script jq` does nothing when `jq` is already available, and runs `load.sh jq` otherwise
+(`load.sh jq@<version>` when jq is pinned at a version, so the pin stays).
 It writes to stderr only, so it can be called where the output of the script is being captured.
 With `--dry-run` it prints what it would install and installs nothing.
 
@@ -320,9 +377,10 @@ The website is a static Vite build (`npm run build` writes `dist/`), hosted on C
 (`wrangler.toml`). It is deployed by the `deploy` job of `.github/workflows/build.yml`, on every
 push to `main`, and not by Cloudflare from git:
 
-1. `npm run build`
-2. `scripts/sign-dist.sh dist` writes `<file>.sig` next to each script, `lib/` file, `install/loader`
-   and `install/load-completion.sh`: a detached GPG signature by the key that also signs the
+1. `npm run build`, with the whole history of git (`fetch-depth: 0`): the versions come from it
+2. `scripts/sign-dist.sh dist` writes `<file>.sig` next to each script, `lib/` file,
+   `versions.txt`, `completion.txt`, `<name>.changelog.txt`, `install/loader` and `install/load-completion.sh`, and
+   clearsigns each package (`<name>.shs`): GPG signatures by the key that also signs the
    [APT and RPM repositories](https://opensource.byjg.com/docs/opensource/guidelines/linux-packages),
    checked against `https://packages.byjg.com/byjg.gpg` before anything is deployed
 3. `wrangler pages deploy dist`
@@ -355,7 +413,7 @@ A pull request runs, by itself, the test of each script it changes, and `all-scr
 - [ ] No injected helper (`log`, `err`, `run`, `require_cmd`, `fetch`, `download`, ...) defined locally
 - [ ] `tests_e2e/testcases/<name>.sh` exists and passes: `tests_e2e/run.sh <name> all-scripts`
 - [ ] `npm run build` completes without errors
-- [ ] Generated files (`docs/scripts/`, `public/install/load-completion.sh`) are included in the commit
+- [ ] Generated files (`docs/scripts/`) are included in the commit
 
 ---
 

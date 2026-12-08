@@ -28,4 +28,4 @@ Examples:
   load.sh nvm -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/nvm) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/nvm.sh)
+[Script page](https://shellscript.download/scripts/nvm) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/nvm.sh) · [Changelog](https://shellscript.download/scripts/nvm.changelog.txt)

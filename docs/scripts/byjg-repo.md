@@ -35,4 +35,4 @@ Examples:
   load.sh remove -- byjg-repo
 ```
 
-[Script page](https://shellscript.download/scripts/byjg-repo) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/byjg-repo.sh)
+[Script page](https://shellscript.download/scripts/byjg-repo) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/byjg-repo.sh) · [Changelog](https://shellscript.download/scripts/byjg-repo.changelog.txt)

@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "prebuild": "node scripts/generate-script-pages.mjs && node scripts/generate-completion.mjs",
-    "postbuild": "node scripts/generate-static-pages.mjs",
+    "prebuild": "node scripts/generate-script-pages.mjs && scripts/generate-completion.sh",
+    "postbuild": "node scripts/generate-static-pages.mjs && scripts/build-shs.sh dist",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview"

@@ -34,4 +34,4 @@ Examples:
   load.sh gh -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/gh) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/gh.sh)
+[Script page](https://shellscript.download/scripts/gh) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/gh.sh) · [Changelog](https://shellscript.download/scripts/gh.changelog.txt)

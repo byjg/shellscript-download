@@ -30,4 +30,4 @@ Examples:
   load.sh remove -- buildah
 ```
 
-[Script page](https://shellscript.download/scripts/buildah) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/buildah.sh)
+[Script page](https://shellscript.download/scripts/buildah) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/buildah.sh) · [Changelog](https://shellscript.download/scripts/buildah.changelog.txt)

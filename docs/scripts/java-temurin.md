@@ -45,4 +45,4 @@ Examples:
   load.sh java-temurin -- --manifest --version 17
 ```
 
-[Script page](https://shellscript.download/scripts/java-temurin) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-temurin.sh)
+[Script page](https://shellscript.download/scripts/java-temurin) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-temurin.sh) · [Changelog](https://shellscript.download/scripts/java-temurin.changelog.txt)

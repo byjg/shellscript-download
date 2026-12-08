@@ -34,4 +34,4 @@ Examples:
   load.sh doctl -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/doctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/doctl.sh)
+[Script page](https://shellscript.download/scripts/doctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/doctl.sh) · [Changelog](https://shellscript.download/scripts/doctl.changelog.txt)

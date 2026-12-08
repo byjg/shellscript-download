@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# load.sh and its completion are used only when they are signed by the key of the ByJG
+# load.sh is used only when it is signed by the key of the ByJG
 # APT and RPM repositories. The key comes from packages.byjg.com (Cloudflare R2), not
 # from shellscript.download (Cloudflare Pages): whoever changes one cannot change the other.
 # Checked before anything is changed. Not with --developer, which downloads nothing.
@@ -155,25 +155,44 @@ mkdir -p "$(dirname "$TARGET")"
 mv "$TMP_FILE.new" "$TARGET"
 rm -f "$TMP_FILE"
 
-# Display success message with visual separation
-mkdir -p "$HOME/.shellscript/bin"
+# The loader is a package, load.shs: load.sh and its changelog, signed inside it. It is
+# kept in a folder of its own, and ~/.shellscript/bin/load.sh is a link to it.
+LOADER_DIR="$HOME/.shellscript/loader"
+mkdir -p "$HOME/.shellscript/bin" "$LOADER_DIR" "$HOME/.shellscript/downloads"
+# As load.sh keeps them: its folders writable by the user alone, the cache the user's alone
+chmod go-w "$HOME/.shellscript" "$HOME/.shellscript/bin" "$LOADER_DIR" "$HOME/.shellscript/shellrc"
+chmod 700 "$HOME/.shellscript/downloads"
 if [ "$DEVELOPER" = "1" ]; then
-  cp "${SCRIPT_DIR}/../scripts/load.sh" "$HOME/.shellscript/bin/load.sh"
+  cp "${SCRIPT_DIR}/../scripts/load.sh" "$LOADER_DIR/load.sh"
 else
-  download_signed "https://shellscript.download/scripts/load.sh" "$HOME/.shellscript/bin/load.sh" || exit 3
+  _url="https://shellscript.download/scripts/load.shs"
+  if ! download "$_url" "$LOADER_DIR/load.shs" \
+      || ! gpgv --keyring "$KEYRING" --output "$LOADER_DIR/load.checked" "$LOADER_DIR/load.shs" >/dev/null 2>&1 \
+      || ! grep -qx '#==> CHANGELOG' "$LOADER_DIR/load.checked"; then
+    rm -f "$LOADER_DIR/load.shs" "$LOADER_DIR/load.checked"
+    echo "Error: Failed to download $_url, or it is not signed by https://packages.byjg.com/byjg.gpg" >&2
+    exit 3
+  fi
+  sed '/^#==> CHANGELOG$/,$d' "$LOADER_DIR/load.checked" > "$LOADER_DIR/load.sh.new"
+  sed '1,/^#==> CHANGELOG$/d' "$LOADER_DIR/load.checked" > "$LOADER_DIR/load.changelog"
+  mv "$LOADER_DIR/load.sh.new" "$LOADER_DIR/load.sh"
+  rm -f "$LOADER_DIR/load.shs" "$LOADER_DIR/load.checked"
+  # The scripts published and their options, for the completion of the ones this machine
+  # does not have yet
+  for _file in versions.txt completion.txt; do
+    download_signed "https://shellscript.download/scripts/${_file}" "$HOME/.shellscript/downloads/${_file}" 2>/dev/null || true
+  done
 fi
-chmod a+x "$HOME/.shellscript/bin/load.sh"
+chmod a+x "$LOADER_DIR/load.sh"
+ln -sf ../loader/load.sh "$HOME/.shellscript/bin/.load.sh.link"
+mv -f "$HOME/.shellscript/bin/.load.sh.link" "$HOME/.shellscript/bin/load.sh"
 # shs: a shortcut for load.sh. A link to it, by its name, so that it follows its updates;
 # a command already named shs is left alone.
 [ -e "$HOME/.shellscript/bin/shs" ] || [ -L "$HOME/.shellscript/bin/shs" ] || ln -s load.sh "$HOME/.shellscript/bin/shs"
 echo "✓ Shell script download loader successfully installed! (shs is a shortcut for load.sh)"
 
-COMPLETION_DEST="$HOME/.shellscript/shellrc/01-load-completion.sh"
-if [ "$DEVELOPER" = "1" ]; then
-  cp "${SCRIPT_DIR}/load-completion.sh" "$COMPLETION_DEST"
-else
-  download_signed "https://shellscript.download/install/load-completion.sh" "$COMPLETION_DEST" || exit 3
-fi
+# The completion, written by the loader it completes
+"$HOME/.shellscript/bin/load.sh" --completion >/dev/null 2>&1 || { echo "Error: 'load.sh --completion' failed" >&2; exit 3; }
 echo "✓ Bash completion installed!"
 
 # Show action items with clear formatting

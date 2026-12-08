@@ -34,4 +34,4 @@ Examples:
   load.sh kubectl -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/kubectl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/kubectl.sh)
+[Script page](https://shellscript.download/scripts/kubectl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/kubectl.sh) · [Changelog](https://shellscript.download/scripts/kubectl.changelog.txt)

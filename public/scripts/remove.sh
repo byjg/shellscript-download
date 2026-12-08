@@ -96,23 +96,13 @@ if [[ ! -f "$SCRIPT_PATH" ]]; then
   if [[ "$DRY_RUN" == "1" ]]; then
     log "[dry-run] Would download ${SCRIPT_NAME}.sh"
   else
-    # Use load.sh if available, otherwise download directly
-    if command -v load.sh >/dev/null 2>&1; then
-      load.sh --dont-run "$SCRIPT_NAME" >/dev/null 2>&1 || {
-        err "Failed to download script using load.sh"
-        exit 3
-      }
-      [[ ! -f "$SYSTEM_SCRIPT_PATH" ]] || SCRIPT_PATH="$SYSTEM_SCRIPT_PATH"
-    else
-      # Download directly
-      mkdir -p "$DOWNLOADS_DIR"
-      URL="https://shellscript.download/scripts/${SCRIPT_NAME}.sh"
-      if ! download "$URL" "$SCRIPT_PATH"; then
-        err "Failed to download $URL"
-        exit 3
-      fi
-      chmod +x "$SCRIPT_PATH"
-    fi
+    # The loader that runs this script downloads it, as it downloads any script: checked
+    # against its key. A loader older than SHELLSCRIPT_LOADER is the load.sh on the PATH.
+    "${SHELLSCRIPT_LOADER:-load.sh}" --dont-run "$SCRIPT_NAME" >/dev/null 2>&1 || {
+      err "Failed to download ${SCRIPT_NAME} using load.sh"
+      exit 3
+    }
+    [[ ! -f "$SYSTEM_SCRIPT_PATH" ]] || SCRIPT_PATH="$SYSTEM_SCRIPT_PATH"
   fi
 fi
 
@@ -192,8 +182,9 @@ fi
 
 # Remove folders (only with --purge)
 if [[ "$PURGE" == "1" ]]; then
-  # What 'load.sh --upgrade' would install it again with
-  run "rm -f \"$BASE_DIR/downloads/${SCRIPT_NAME}.args\""
+  # What 'load.sh --upgrade' would install it again with: the arguments, and the version
+  # it is pinned at (<script>@<version>)
+  run "rm -f \"$BASE_DIR/downloads/${SCRIPT_NAME}.args\" \"$BASE_DIR/downloads/${SCRIPT_NAME}.pin\""
   if [[ -n "$FOLDERS" ]]; then
     for folder in $FOLDERS; do
       if [[ -d "$folder" ]] || [[ "$DRY_RUN" == "1" ]]; then

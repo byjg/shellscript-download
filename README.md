@@ -55,8 +55,8 @@ load.sh php-docker -- --help
 ## How the loader works
 
 - A script that is not on the machine yet is downloaded from
-  `https://shellscript.download/scripts/<script>.sh` and cached in
-  `$HOME/.shellscript/downloads`.
+  `https://shellscript.download/scripts/<script>.shs` (its package) and cached in
+  `$HOME/.shellscript/downloads`, which only you can read.
 - The cached copy is used on the next runs. `load.sh --update <script>` downloads it again.
 - A script that changes the system (Docker, Podman, QEMU, ...) is kept once for every user of
   the machine, owned by root, in `/var/lib/shellscript/scripts`: downloading it asks for sudo.
@@ -64,9 +64,9 @@ load.sh php-docker -- --help
   sudo: a script shared on the system that has a newer version is skipped, and says so.
   `load.sh --update-system` updates those too, asking for sudo only for what changed; one you
   downloaded before moves there with it. Run both as yourself, not with sudo.
-- What is downloaded from shellscript.download (a script, the files the scripts share, the
-  loader and its completion) is published with a signature, `<file>.sig`. The loader uses it only
-  when that is the signature of the key written in `load.sh`, the one of
+  `load.sh --outdated` lists what `--update` would download, and downloads nothing.
+- What is downloaded from shellscript.download (a script, the loader) is published signed. The
+  loader uses it only when that is the signature of the key written in `load.sh`, the one of
   `https://packages.byjg.com/byjg.gpg`; otherwise it stops and keeps what it had. See
   [Signed downloads](docs/signatures.md).
 - The script is executed unless `--dont-run` is given, and `load.sh` exits with its status code.

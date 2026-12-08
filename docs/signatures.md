@@ -11,16 +11,22 @@ a file that changed on its way, is refused, and the loader keeps what it had.
 
 ## What is signed
 
-Every file the loader downloads from the site, each with its signature next to it as
-`<file>.sig`:
+Every file the loader downloads from the site. A package (`.shs`) is signed inside
+(`gpg --clearsign`); every other file has its signature next to it, as `<file>.sig`:
 
 | File | Downloaded by |
 |---|---|
-| `scripts/<script>.sh` | `load.sh <script>`, `load.sh --update`, `load.sh --update-system` |
-| `scripts/lib/<file>.sh`, the code a script shares with others | `load.sh`, with the script that needs it |
-| `scripts/load.sh`, the loader itself | the installer, `load.sh --update` |
-| `install/load-completion.sh` | the installer, `load.sh --completion`, `load.sh --update` |
+| `scripts/<script>.shs`, a script with the code it shares, its version and its changelog | `load.sh <script>`, `load.sh --update`, `load.sh --update-system`, `load.sh remove` |
+| `scripts/load.shs`, the loader itself | the installer, `load.sh --update` |
+| `scripts/versions.txt`, the version of each script | the installer, `load.sh --update`, `load.sh --outdated` |
+| `scripts/completion.txt`, the options of each script | the installer, `load.sh --update` (the completion) |
+| `scripts/<script>.changelog.txt` | `load.sh --changelog`, for a script this machine does not have |
 | `install/loader`, the installer | you, when you check it by hand (below) |
+
+Loaders older than the packages download `scripts/<script>.sh`, `scripts/lib/<file>.sh`,
+`scripts/load.sh` and `install/load-completion.sh` instead, which stay published, signed, for
+them. The completion of a newer loader is written by `load.sh --completion`: nothing is
+downloaded for it.
 
 The signatures are detached GPG signatures. They are made when the site is deployed, and exist
 only on the site: they are not in the git repository.

@@ -24,7 +24,7 @@ final_url "<url>"              # where a URL leads after its redirects, without 
 github_latest_tag <owner/repo> # tag of the latest release, without the GitHub API and its quota
 already_installed "<url>" <file>  # true when what the URL serves is what record_installed wrote down
 record_installed "<url>" <file>   # after an install: remember what the URL served
-require_script <script> [cmd]  # run 'load.sh <script>' unless <cmd> (default: <script>) exists
+require_script <script> [cmd]  # run 'load.sh <script>' (@<pin> if pinned) unless <cmd> (default: <script>) exists
 sudo_cmd                       # SUDO="$(sudo_cmd)": nothing for root, sudo otherwise; then ${SUDO} <cmd>
 system_state <script>          # /var/lib/shellscript/<script>: state of the system half, for every user
 system_state_add <file> [line...]  # add lines to a file of the system state (no sudo when it has them)
@@ -48,9 +48,9 @@ Each script defines only its own `print_usage() { cat <<'USAGE' ... USAGE }` (an
 - Code used by more than one script lives in `public/scripts/lib/` (not listed on the site, since
   only files directly in `public/scripts/` are). Do NOT add tool-specific code to `load.sh`.
 - A script that needs such a file names it in a line that starts with
-  `SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/<file>.sh"`. `load.sh` reads that
-  line and downloads the file, checking its signature, with the script and whenever it is
-  missing. The script only stops when the file is not there (a loader older than that). See `jq.sh`.
+  `SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/<file>.sh"`. The build pastes the
+  file into the package of the script (`scripts/build-shs.sh`), which is what `load.sh` downloads.
+  The script only stops when the file is not there (an older loader). See `jq.sh` and CONTRIBUTING.
 - Everything published is signed by the deploy job (`scripts/sign-dist.sh`), never in the
   repository: a file that is not under `public/scripts/` or `public/install/` is not signed.
 - A tool released as one binary (or a .tar.gz that holds it) is installed through
@@ -88,7 +88,8 @@ All scripts should support:
 - Run `npm run build` to auto-generate:
   - React page in `src/generated/scripts/<name>.tsx`, routes and list in `src/generated/` (not committed)
   - Documentation page in `docs/scripts/<name>.md` (published on opensource.byjg.com, committed)
-  - Bash completion in `public/install/load-completion.sh` (committed)
+  - `public/install/load-completion.sh`, the completion for older loaders (committed; it lists no
+    script, so a new script does not change it)
   - Static HTML in `dist/scripts/<name>.html`
 - The generated files should NOT be edited manually
 

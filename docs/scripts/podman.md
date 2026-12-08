@@ -37,4 +37,4 @@ Examples:
   load.sh remove -- podman
 ```
 
-[Script page](https://shellscript.download/scripts/podman) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/podman.sh)
+[Script page](https://shellscript.download/scripts/podman) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/podman.sh) · [Changelog](https://shellscript.download/scripts/podman.changelog.txt)
