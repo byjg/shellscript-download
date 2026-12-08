@@ -12,6 +12,8 @@
 #   <name>.changelog.txt  the changelog of each script, load.sh included (.txt: a browser
 #                         shows it)
 #   versions.txt          "<name> <version>" of each script, load.sh included
+#   completion.txt        "<name> <option>..." of each script: the options the completion
+#                         of load.sh offers for a script the machine does not have
 # and stamps the version of load.sh in its LOADER_VERSION line, in dist/scripts/load.sh and
 # in its packages.
 #
@@ -87,6 +89,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 versions="${dist}/scripts/versions.txt"
 : >"$versions"
+# The options, read as the completion reads them from a script the machine has
+# shellcheck source=public/install/load-completion.sh
+source "${here}/../public/install/load-completion.sh"
+completion="${dist}/scripts/completion.txt"
+: >"$completion"
 count=0
 older_count=0
 for source in "${scripts_dir}"/*.sh; do
@@ -100,6 +107,8 @@ for source in "${scripts_dir}"/*.sh; do
   cut -d' ' -f2- "$work/history" >"$log"
   ver="$(version "$log" "${deps[@]}")"
   echo "${name} ${ver}" >>"$versions"
+  options="$(_load_sh_options "$source" | paste -sd ' ')"
+  echo "${name}${options:+ ${options}}" >>"$completion"
 
   if [[ "$name" == "load" ]]; then
     # The loader is published with its version, and packed with it

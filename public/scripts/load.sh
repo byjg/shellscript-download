@@ -87,7 +87,8 @@ Options:
                      user's alone, or on the system, for every user
   --outdated         List the scripts on this machine that have a newer version published:
                      what --update would download. Downloads nothing else
-  --completion       Install/update bash completion for load.sh into ~/.shellscript/shellrc/
+  --completion       Write the bash completion of load.sh into ~/.shellscript/shellrc/: it
+                     completes every script published, and its options after --
   --changelog        Show the changelog of a script: what each of its versions changed
   --version          Show the version of this loader
   --developer <path> Use a local directory instead of downloading (for development)
@@ -96,7 +97,8 @@ Options:
 Arguments:
   <script>      The script name (without .sh) to fetch from shellscript.download
   @<version>    That version of the script (see --changelog), which stays: --update
-                and --upgrade keep it. The script without @ follows the latest again
+                and --upgrade keep it. The script without @ follows the latest again.
+                The loader too: 'load.sh --dont-run load@<version>'
   [args...]     Optional arguments to pass through to the downloaded script
 
 Signatures:
@@ -519,10 +521,14 @@ export -f log err run require_cmd github_auth_header fetch download require_down
 # owned by root, next to its system state. With --developer, in that folder.
 USER_SCRIPTS_DIR="$HOME/.shellscript/downloads"
 SYSTEM_SCRIPTS_DIR="${SHELLSCRIPT_SYSTEM_HOME}/scripts"
+# The loader is a package too (load.shs), in a folder of its own, out of the cache: what
+# clears the cache leaves it. ~/.shellscript/bin/load.sh is a link to it.
+LOADER_DIR="$HOME/.shellscript/loader"
 
 # script_path <script>: the file of a script, where it is or where it would be
 script_path() {
   if [[ -n "$DEVELOPER_PATH" ]]; then printf '%s/%s.sh\n' "$DEVELOPER_PATH" "$1"
+  elif [[ "$1" == "load" ]]; then printf '%s/load.sh\n' "$LOADER_DIR"
   elif [[ -f "${SYSTEM_SCRIPTS_DIR}/$1.sh" ]]; then printf '%s/%s.sh\n' "$SYSTEM_SCRIPTS_DIR" "$1"
   else printf '%s/%s.sh\n' "$USER_SCRIPTS_DIR" "$1"; fi
 }
@@ -566,16 +572,31 @@ download_package() {
   rm -f "${dir}/package" "${dir}/key" "${dir}/checked"
 }
 
-# script_names: the scripts this machine has, each once
+# script_names: the scripts this machine has, each once. Not the loader: it is not
+# installed, upgraded or listed as they are.
 script_names() {
   local dir file
   local -a dirs=("$USER_SCRIPTS_DIR" "$SYSTEM_SCRIPTS_DIR")
   [[ -z "$DEVELOPER_PATH" ]] || dirs=("$DEVELOPER_PATH")
   for dir in "${dirs[@]}"; do
     for file in "$dir"/*.sh; do
-      if [[ -f "$file" ]]; then basename "$file" .sh; fi
+      if [[ -f "$file" && "$file" != */load.sh ]]; then basename "$file" .sh; fi
     done
   done | sort -u
+}
+
+# link_loader: ~/.shellscript/bin/load.sh, a link to the loader of LOADER_DIR. Put in
+# place in one step, so the loader that runs is not disturbed.
+link_loader() {
+  ln -sfn ../loader/load.sh "${SHELLSCRIPT_BIN}/.load.sh.link"
+  mv -f "${SHELLSCRIPT_BIN}/.load.sh.link" "${SHELLSCRIPT_BIN}/load.sh"
+}
+
+# published_versions <file>: versions.txt, signed: the version of each script published.
+# A copy stays in the cache, where the completion finds the scripts this machine has not.
+published_versions() {
+  download_signed "https://shellscript.download/scripts/versions.txt" "$1" || return 1
+  cp "$1" "${USER_SCRIPTS_DIR}/versions.txt"
 }
 
 # installed_state <script>: prints the installed version of what a script installs, or
@@ -707,39 +728,95 @@ list_installed() {
   [[ -n "$any" ]] || echo "Nothing installed with load.sh on this machine." >&2
 }
 
-# replace_file <url> <dest>: download_signed, saying whether that changed the file. Prints
-# "updated" or "up to date"; returns 1 when it could not, and <dest> is left as it was.
-# The file is moved into place in one step, so the loader can replace itself as it runs.
-replace_file() {
-  local before=""
-  # cksum, not cmp: a minimal system has no diffutils
-  [[ ! -f "$2" ]] || before="$(cksum < "$2")"
-  download_signed "$1" "$2" || return 1
-  if [[ "$(cksum < "$2")" == "$before" ]]; then echo "up to date"; else echo "updated"; fi
-}
-
+# 'load.sh --completion': the bash completion of load.sh, written by this loader; nothing
+# is downloaded. It lists nothing: at each Tab it reads what this machine has. Before --,
+# the options of the loader and the scripts: those in the cache, on the system, and the
+# ones published when the loader last looked (versions.txt in the cache). After --, the
+# options of the script: the lines of its usage that start with "-", read from its file,
+# which is not run, or, for a script this machine does not have, from completion.txt in
+# the cache (the same lines of each script published, which --update downloads). So it
+# changes only with the options of the loader, and completes the version of each script
+# this machine has.
 install_completion() {
   local dest="$HOME/.shellscript/shellrc/01-load-completion.sh"
-  local url="https://shellscript.download/install/load-completion.sh"
-  echo "Downloading bash completion from ${url}" >&2
-  if ! replace_file "$url" "$dest" >/dev/null; then
-    echo "Error: Failed to download ${url}" >&2
-    exit 3
+  mkdir -p "$(dirname "$dest")"
+  cat > "${dest}.new" <<'COMPLETION'
+#!/usr/bin/env bash
+# load-completion.sh: Bash completion for load.sh, written by 'load.sh --completion'. It
+# lists nothing: at each Tab it reads the scripts, and after -- their options.
+
+# Bash-only: skip silently when sourced from other shells (zsh, dash, ...)
+[ -n "${BASH_VERSION:-}" ] || return 0 2>/dev/null || exit 0
+
+# _load_sh_options <file>: the options of a script, the lines of its usage (print_usage)
+# that start with "-"
+_load_sh_options() {
+  awk '
+    /^[[:space:]]*print_usage\(\)[[:space:]]*\{/ { in_usage = 1; next }
+    in_usage && /cat[[:space:]]*<<'"'"'?USAGE'"'"'?/ { in_text = 1; next }
+    in_text && /^[[:space:]]*USAGE[[:space:]]*$/ { exit }
+    in_text && /^[[:space:]]+-/ {
+      line = " " $0
+      while (match(line, /[^[:alnum:]_]--?[[:alnum:]_-]+/)) {
+        print substr(line, RSTART + 1, RLENGTH - 1)
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }' "$1" 2>/dev/null | LC_ALL=C sort -u
+}
+
+_load_sh_completion() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" home="$HOME/.shellscript"
+  local system="${SHELLSCRIPT_SYSTEM_HOME:-/var/lib/shellscript}/scripts" script="" args="" words file i
+  # The script: the first word that is not an option, nor the path of --developer. What
+  # follows -- is for the script.
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    case "${COMP_WORDS[i]}" in
+      --) args=yes; break ;;
+      --developer) i=$((i + 1)) ;;
+      -*) ;;
+      *) [[ -n "$script" ]] || script="${COMP_WORDS[i]%%@*}" ;;
+    esac
+  done
+  if [[ -z "$args" ]]; then
+    words="$(_load_sh_options "${home}/bin/load.sh")"
+    if [[ -n "$script" ]]; then
+      words+=" --"
+    else
+      for file in "${home}"/downloads/*.sh "${system}"/*.sh; do
+        [[ ! -f "$file" ]] || words+=" $(basename "$file" .sh)"
+      done
+      words+=" $(awk '{ print $1 }' "${home}/downloads/versions.txt" 2>/dev/null)"
+    fi
+  elif [[ -n "$script" ]]; then
+    file="${system}/${script}.sh"
+    [[ -f "$file" ]] || file="${home}/downloads/${script}.sh"
+    [[ "$script" != "load" ]] || file="${home}/bin/load.sh"
+    if [[ -f "$file" ]]; then
+      words="$(_load_sh_options "$file")"
+    else
+      words="$(awk -v name="$script" '$1 == name { $1 = ""; print }' "${home}/downloads/completion.txt" 2>/dev/null)"
+    fi
   fi
+  mapfile -t COMPREPLY < <(compgen -W "$(tr ' ' '\n' <<<"$words" | sort -u)" -- "$cur")
+}
+
+complete -F _load_sh_completion load.sh shs
+COMPLETION
+  mv -f "${dest}.new" "$dest"
   echo "Installed: ${dest}"
 }
 
 # latest_of <script> <versions.txt>: the version of a script published, or nothing
 latest_of() { awk -v name="$1" '$1 == name { print $2 }' "$2"; }
 
-# 'load.sh --outdated': the scripts this machine has with a newer version published, which
-# is what --update downloads. Only versions.txt is downloaded. A pinned script is listed,
+# 'load.sh --outdated': the loader and the scripts this machine has with a newer version
+# published, which is what --update downloads. Only versions.txt is downloaded. A pinned script is listed,
 # and --update keeps it; one an older loader downloaded has no version ("-").
 OUTDATED_FORMAT="%-16s %-14s %-14s %s\n"
 list_outdated() {
   local versions name file have latest note any=""
   versions="$(mktemp -d)"
-  download_signed "https://shellscript.download/scripts/versions.txt" "${versions}/versions.txt" || { rm -rf "$versions"; exit 3; }
+  published_versions "${versions}/versions.txt" || { rm -rf "$versions"; exit 3; }
   while IFS= read -r name <&3; do
     file="$(script_path "$name")"
     have="$(shs_version "$file")"
@@ -757,7 +834,7 @@ list_outdated() {
     fi
     # shellcheck disable=SC2059
     printf "$OUTDATED_FORMAT" "$name" "${have:--}" "$latest" "$note"
-  done 3< <(script_names)
+  done 3< <(echo load; script_names)
   rm -rf "$versions"
   [[ -n "$any" ]] || echo "Every script on this machine is up to date." >&2
 }
@@ -784,39 +861,36 @@ fi
 # versions.txt: only those are downloaded, and a pinned one (<script>@<version>) is not.
 # shellcheck disable=SC2059  # the format is a constant
 update_all() {
-  local base="https://shellscript.download" home="$HOME/.shellscript"
+  local home="$HOME/.shellscript"
   local loader="${home}/bin/load.sh" file name before have latest pin state code update="--update"
   local format="%-22s %s\n"
   [[ "$UPDATE_SYSTEM" != true ]] || update="--update-system"
 
-  if state="$(replace_file "${base}/scripts/load.sh" "$loader")"; then
-    chmod +x "$loader"
-    printf "$format" "load.sh" "$state"
-  else
-    printf "$format" "load.sh" "could not be downloaded, kept as it is"
-  fi
+  # A loader installed before its folder: what it downloaded as a script goes, and its
+  # file is the loader of that folder (the first update below brings the package)
+  rm -f "${USER_SCRIPTS_DIR}/load.sh" "${USER_SCRIPTS_DIR}/load.changelog" "${USER_SCRIPTS_DIR}/load.pin"
+  if [[ ! -L "$loader" && -f "${LOADER_DIR}/load.sh" ]]; then link_loader; fi
   # shs, the shortcut for load.sh, for a loader installed before it: a link, by its name.
   # A command already named shs is left alone.
   if [[ ! -e "${home}/bin/shs" && ! -L "${home}/bin/shs" ]]; then
     ln -s load.sh "${home}/bin/shs"
     printf "$format" "shs" "created, a shortcut for load.sh"
   fi
-  if state="$(replace_file "${base}/install/load-completion.sh" "${home}/shellrc/01-load-completion.sh")"; then
-    printf "$format" "completion" "$state"
-  else
-    printf "$format" "completion" "could not be downloaded, kept as it is"
-  fi
 
   local versions
   versions="$(mktemp -d)"
-  download_signed "${base}/scripts/versions.txt" "${versions}/versions.txt" 2>/dev/null || : >"${versions}/versions.txt"
+  published_versions "${versions}/versions.txt" 2>/dev/null || : >"${versions}/versions.txt"
+  # The options of each script published, for the completion of the ones this machine
+  # does not have; the one there stays when it cannot be downloaded
+  download_signed "https://shellscript.download/scripts/completion.txt" "${USER_SCRIPTS_DIR}/completion.txt" 2>/dev/null || true
 
-  # A script with a newer version, or none (an older loader downloaded it), goes through the
-  # loader just updated; "updated" is a file that changed. One shared on the system may
-  # move, with --update-system: it is read wherever it is.
+  # The loader first, then each script, through the loader just updated: one with a newer
+  # version, or none (an older loader downloaded it); "updated" is a file that changed.
+  # One shared on the system may move, with --update-system: it is read wherever it is.
   while IFS= read -r name <&3; do
     file="$(script_path "$name")"
-    before="$(cksum < "$file")"
+    # Not there: the loader of a machine installed before its folder
+    before="$(cksum < "$file" 2>/dev/null || true)"
     have="$(shs_version "$file")"
     pin="$(pin_of "$file")"
     latest="$(latest_of "$name" "${versions}/versions.txt")"
@@ -852,9 +926,19 @@ update_all() {
     else
       printf "$format" "${name}.sh" "could not be downloaded, kept as it is"
     fi
-  done 3< <(script_names)
-
+  done 3< <(echo load; script_names)
   rm -rf "$versions"
+
+  # The completion, written by the loader it completes, now the latest
+  before="$(cksum < "${home}/shellrc/01-load-completion.sh" 2>/dev/null || true)"
+  if "$loader" --completion >/dev/null 2>&1; then
+    state="updated"
+    [[ "$(cksum < "${home}/shellrc/01-load-completion.sh")" != "$before" ]] || state="up to date"
+    printf "$format" "completion" "$state"
+  else
+    printf "$format" "completion" "could not be written, kept as it is"
+  fi
+
   remove_unused_lib "$USER_SCRIPTS_DIR" ""
   if [[ "$UPDATE_SYSTEM" == true ]]; then remove_unused_lib "$SYSTEM_SCRIPTS_DIR" "$(sudo_cmd)"; fi
 }
@@ -987,8 +1071,9 @@ if [[ -n "${DEVELOPER_PATH}" ]]; then
 else
   # A script that changes the system (SYSTEM_SCRIPT=yes) is there once for every user,
   # owned by root (script_path); any other one is in the cache of the user. Next to it,
-  # <script>.changelog, and <script>.pin when it is pinned.
+  # <script>.changelog, and <script>.pin when it is pinned. The loader, in its folder.
   DEST_DIR="$USER_SCRIPTS_DIR"
+  [[ "$SCRIPT_NAME" != "load" ]] || DEST_DIR="$LOADER_DIR"
   DEST_PATH="$(script_path "$SCRIPT_NAME")"
   USER_PATH="${DEST_DIR}/${SCRIPT_NAME}.sh"
   SYSTEM_PATH="${SYSTEM_SCRIPTS_DIR}/${SCRIPT_NAME}.sh"
@@ -1077,6 +1162,12 @@ else
     NEW_DIR="$(mktemp -d)"
     trap 'rm -rf "$NEW_DIR"' EXIT
     download_package "${URL}" "${NEW_DIR}" || exit 3
+    # A loader older than its folder (LOADER_DIR) knows nothing of its pin: its --update
+    # would replace it by the latest, and the link by a file
+    if [[ "$SCRIPT_NAME" == "load" && -n "$PIN" ]] && ! grep -q '^LOADER_DIR=' "${NEW_DIR}/script.sh"; then
+      echo "Error: load@${PIN} cannot be pinned: only a loader that keeps itself in ${LOADER_DIR} keeps its pin" >&2
+      exit 3
+    fi
     if grep -qx 'SYSTEM_SCRIPT=yes' "${NEW_DIR}/script.sh"; then
       share_downloaded
     else
@@ -1084,6 +1175,7 @@ else
       mv "${NEW_DIR}/script.sh" "$USER_PATH"
       mv "${NEW_DIR}/changelog" "${USER_PATH%.sh}.changelog"
       DEST_PATH="$USER_PATH"
+      [[ "$SCRIPT_NAME" != "load" ]] || link_loader
     fi
   fi
 

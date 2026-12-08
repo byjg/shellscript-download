@@ -187,6 +187,17 @@ expect "changes not committed: .dirty, on that script only" "a 20260104.1
 c 20260104.0.dirty" "$(grep -E '^(a|c) ' dist/scripts/versions.txt)"
 git checkout -q -- public/scripts/c.sh
 
+# The options of each script, read from its usage, for the completion of load.sh
+printf '#!/usr/bin/env bash\n# d.sh: has options\nprint_usage() {\n  cat <<%s\nUsage: d [options]\n  -h, --help   Help\n  --dry-run    Do nothing\nUSAGE\n}\n' "'USAGE'" >public/scripts/d.sh
+git add public/scripts/d.sh
+at 2026-01-05T10:00:00Z commit -m "Add d"
+build
+expect "completion.txt: the options of each script, a script without any by its name alone" "a
+b
+c
+d --dry-run --help -h
+load" "$(cat dist/scripts/completion.txt)"
+
 git clone -q --depth 1 "file://${repo}" "${WORK}/shallow"
 cd "${WORK}/shallow" || exit 1
 mkdir -p dist && cp -R public/scripts dist/scripts

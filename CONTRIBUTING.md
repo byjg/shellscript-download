@@ -259,7 +259,9 @@ npm run build
 This runs the generator automatically (`prebuild` hook) and produces:
 - `src/generated/` — detail pages, route registry and list (not committed)
 - `docs/scripts/<name>.md` — documentation page (do not edit manually, committed)
-- `public/install/load-completion.sh` — bash completion (do not edit manually, committed)
+- `public/install/load-completion.sh` — bash completion, for loaders older than the one that
+  writes it (`load.sh --completion`): the same file, written from `load.sh` (do not edit manually,
+  committed). It lists no script, so a new script does not change it
 - `dist/scripts/<name>.html` — static HTML
 
 ### Preview the site locally
@@ -302,6 +304,17 @@ scripts and their `.sig` stay published for the loaders older than the packages.
 - `load.sh --outdated` lists the scripts with a newer version published, what `--update` would
   download, and downloads nothing but `versions.txt`.
 - `load.sh --changelog <script>` and `load.sh --version`.
+- The loader is a package too: `load.shs`, kept in `$HOME/.shellscript/loader/` (out of the
+  cache), with `$HOME/.shellscript/bin/load.sh` a link to it. The installer and `--update`
+  install it like a script; `load.sh --dont-run load@<version>` pins it (a loader older than
+  that folder cannot be pinned: it would not keep its pin), and `load.sh --dont-run load`
+  follows the latest again.
+- The completion lists nothing: at each Tab it reads what this machine has. Before `--`, the
+  options of the loader and the scripts (the cache, the system, and `versions.txt`, kept in the
+  cache by `--update` and `--outdated`); after `--`, the options of the script, from the usage
+  of its file, which is not run, or from `completion.txt` (the same options of every script
+  published, kept in the cache by the installer and `--update`) for one the machine does not
+  have. `load.sh --completion` writes it from the loader, and `--update` writes it again.
 
 Nothing is written by hand, and nothing is committed: both come from git.
 
@@ -319,8 +332,9 @@ site, so the build makes them all again, each from the merge that made it, with 
 to it: the same history gives the same files. A version merged before the packages existed (no
 `scripts/pack-shs.sh` in its merge) is not published.
 
-The build also writes `scripts/versions.txt` (`<name> <version>` of each script) and
-`scripts/<name>.changelog.txt`, and the version of the loader in its `LOADER_VERSION` line. So
+The build also writes `scripts/versions.txt` (`<name> <version>` of each script),
+`scripts/completion.txt` (`<name> <option>...` of each script, read from its usage as the
+completion reads it) and `scripts/<name>.changelog.txt`, and the version of the loader in its `LOADER_VERSION` line. So
 that the package is the script, the build refuses a script or lib with spaces at the end of a
 line (which a clearsigned file does not keep) or with a line starting with `#==> ` (which the
 package uses).
@@ -362,7 +376,7 @@ push to `main`, and not by Cloudflare from git:
 
 1. `npm run build`, with the whole history of git (`fetch-depth: 0`): the versions come from it
 2. `scripts/sign-dist.sh dist` writes `<file>.sig` next to each script, `lib/` file,
-   `versions.txt`, `<name>.changelog.txt`, `install/loader` and `install/load-completion.sh`, and
+   `versions.txt`, `completion.txt`, `<name>.changelog.txt`, `install/loader` and `install/load-completion.sh`, and
    clearsigns each package (`<name>.shs`): GPG signatures by the key that also signs the
    [APT and RPM repositories](https://opensource.byjg.com/docs/opensource/guidelines/linux-packages),
    checked against `https://packages.byjg.com/byjg.gpg` before anything is deployed
@@ -396,7 +410,7 @@ A pull request runs, by itself, the test of each script it changes, and `all-scr
 - [ ] No injected helper (`log`, `err`, `run`, `require_cmd`, `fetch`, `download`, ...) defined locally
 - [ ] `tests_e2e/testcases/<name>.sh` exists and passes: `tests_e2e/run.sh <name> all-scripts`
 - [ ] `npm run build` completes without errors
-- [ ] Generated files (`docs/scripts/`, `public/install/load-completion.sh`) are included in the commit
+- [ ] Generated files (`docs/scripts/`) are included in the commit
 
 ---
 

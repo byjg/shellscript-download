@@ -32,7 +32,8 @@ Options:
                      user's alone, or on the system, for every user
   --outdated         List the scripts on this machine that have a newer version published:
                      what --update would download. Downloads nothing else
-  --completion       Install/update bash completion for load.sh into ~/.shellscript/shellrc/
+  --completion       Write the bash completion of load.sh into ~/.shellscript/shellrc/: it
+                     completes every script published, and its options after --
   --changelog        Show the changelog of a script: what each of its versions changed
   --version          Show the version of this loader
   --developer <path> Use a local directory instead of downloading (for development)
@@ -41,7 +42,8 @@ Options:
 Arguments:
   <script>      The script name (without .sh) to fetch from shellscript.download
   @<version>    That version of the script (see --changelog), which stays: --update
-                and --upgrade keep it. The script without @ follows the latest again
+                and --upgrade keep it. The script without @ follows the latest again.
+                The loader too: 'load.sh --dont-run load@<version>'
   [args...]     Optional arguments to pass through to the downloaded script
 
 Signatures:

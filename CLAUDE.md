@@ -88,7 +88,8 @@ All scripts should support:
 - Run `npm run build` to auto-generate:
   - React page in `src/generated/scripts/<name>.tsx`, routes and list in `src/generated/` (not committed)
   - Documentation page in `docs/scripts/<name>.md` (published on opensource.byjg.com, committed)
-  - Bash completion in `public/install/load-completion.sh` (committed)
+  - `public/install/load-completion.sh`, the completion for older loaders (committed; it lists no
+    script, so a new script does not change it)
   - Static HTML in `dist/scripts/<name>.html`
 - The generated files should NOT be edited manually
 
