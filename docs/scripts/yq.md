@@ -34,4 +34,4 @@ Examples:
   load.sh yq -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/yq) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/yq.sh)
+[Script page](https://shellscript.download/scripts/yq) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/yq.sh) · [Changelog](https://shellscript.download/scripts/yq.changelog.txt)

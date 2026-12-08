@@ -52,4 +52,4 @@ Examples:
   load.sh remove -- ssh-server
 ```
 
-[Script page](https://shellscript.download/scripts/ssh-server) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ssh-server.sh)
+[Script page](https://shellscript.download/scripts/ssh-server) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ssh-server.sh) · [Changelog](https://shellscript.download/scripts/ssh-server.changelog.txt)

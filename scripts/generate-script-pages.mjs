@@ -217,7 +217,7 @@ ${command}## Usage
 ${documentation}
 \`\`\`
 
-[Script page](https://shellscript.download/scripts/${base}) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/${name})
+[Script page](https://shellscript.download/scripts/${base}) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/${name}) · [Changelog](https://shellscript.download/scripts/${base}.changelog.txt)
 `
 }
 
@@ -299,6 +299,7 @@ export default function ${compName}() {
         <h1 className="text-foreground" style={{fontSize: "1.5rem", margin: "1rem 0"}}>${title}</h1>
         <InstallCommand command="load.sh ${base}"${specAttr} />
         <pre style={{whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', background: '#0b1020', color: '#e5e7eb', padding: '1rem', borderRadius: '.5rem', marginTop: '1rem'}}>{` + "`" + escaped.replace(/`/g, '\\`') + "`" + `}</pre>
+        <p style={{marginTop: '.5rem'}}><a href="/scripts/${base}.changelog.txt" className="text-accent hover:text-accent/80 transition-colors">Changelog</a></p>
         <BadgeEmbed script="${base}" />
         <Footer />
       </div>

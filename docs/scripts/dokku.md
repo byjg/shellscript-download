@@ -44,4 +44,4 @@ Examples:
   load.sh remove -- dokku
 ```
 
-[Script page](https://shellscript.download/scripts/dokku) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/dokku.sh)
+[Script page](https://shellscript.download/scripts/dokku) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/dokku.sh) · [Changelog](https://shellscript.download/scripts/dokku.changelog.txt)

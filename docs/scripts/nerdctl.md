@@ -51,4 +51,4 @@ Examples:
   load.sh remove -- nerdctl
 ```
 
-[Script page](https://shellscript.download/scripts/nerdctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/nerdctl.sh)
+[Script page](https://shellscript.download/scripts/nerdctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/nerdctl.sh) · [Changelog](https://shellscript.download/scripts/nerdctl.changelog.txt)

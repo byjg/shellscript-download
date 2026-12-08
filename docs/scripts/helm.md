@@ -34,4 +34,4 @@ Examples:
   load.sh helm -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/helm) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/helm.sh)
+[Script page](https://shellscript.download/scripts/helm) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/helm.sh) · [Changelog](https://shellscript.download/scripts/helm.changelog.txt)

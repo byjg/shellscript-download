@@ -61,4 +61,4 @@ Examples:
 
 ```
 
-[Script page](https://shellscript.download/scripts/byjg-gluo) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/byjg-gluo.sh)
+[Script page](https://shellscript.download/scripts/byjg-gluo) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/byjg-gluo.sh) · [Changelog](https://shellscript.download/scripts/byjg-gluo.changelog.txt)

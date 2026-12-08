@@ -287,6 +287,37 @@ signed when the site is deployed (see [Deployment](#deployment)). With `--develo
 read from the local folder. The script itself only stops, saying to run `load.sh --update`, when
 the file is not there: a loader older than that does not download it.
 
+## Packages, versions and changelogs
+
+`npm run build` also publishes each script as a package, `scripts/<name>.shs`
+(`scripts/build-shs.sh`, which packs with `scripts/pack-shs.sh`): one file with the script, its lib
+pasted in where the script sources it, its version and its changelog. On the site it is signed
+inside the file (`gpg --clearsign`). The loader will download packages in place of the script and
+its lib (#105); the scripts and their `.sig` stay published for the loaders that do not.
+
+Nothing is written by hand, and nothing is committed: both come from git.
+
+- **Version:** `YYYYMMDD.n`, the UTC date of the last merge into `main` (its first-parent line)
+  that changed the script or its lib, and `n` the merges before it that day. A change of a lib is
+  a new version of every script that has it. With changes not committed, `.dirty` is added.
+- **Changelog:** a line `<version>: <description>` for each of those merges, the newest first,
+  described by the title of the pull request (a commit made on `main`: its subject). Give a pull
+  request a title that says what changed for the user of the script.
+- **Loader:** a script that needs something a loader added later declares it in a line
+  `REQUIRES_LOADER=<N>` (the `LOADER_API` of that `load.sh`); the default is 1.
+
+Each version stays published, as `scripts/<name>@<version>.shs`. A deploy replaces the whole
+site, so the build makes them all again, each from the merge that made it, with the changelog up
+to it: the same history gives the same files. A version merged before the packages existed (no
+`scripts/pack-shs.sh` in its merge) is not published.
+
+The build also writes `scripts/versions.txt` (`<name> <version>` of each script) and
+`scripts/<name>.changelog.txt`, and the version of the loader in its `LOADER_VERSION` line. So
+that the package is the script, the build refuses a script or lib with spaces at the end of a
+line (which a clearsigned file does not keep) or with a line starting with `#==> ` (which the
+package uses).
+`tests_build/build-shs.sh` tests all of that.
+
 ## Scripts that depend on another script
 
 A script that needs a tool installed by another script of the catalog calls `require_script`:
@@ -320,9 +351,10 @@ The website is a static Vite build (`npm run build` writes `dist/`), hosted on C
 (`wrangler.toml`). It is deployed by the `deploy` job of `.github/workflows/build.yml`, on every
 push to `main`, and not by Cloudflare from git:
 
-1. `npm run build`
-2. `scripts/sign-dist.sh dist` writes `<file>.sig` next to each script, `lib/` file, `install/loader`
-   and `install/load-completion.sh`: a detached GPG signature by the key that also signs the
+1. `npm run build`, with the whole history of git (`fetch-depth: 0`): the versions come from it
+2. `scripts/sign-dist.sh dist` writes `<file>.sig` next to each script, `lib/` file,
+   `versions.txt`, `<name>.changelog.txt`, `install/loader` and `install/load-completion.sh`, and
+   clearsigns each package (`<name>.shs`): GPG signatures by the key that also signs the
    [APT and RPM repositories](https://opensource.byjg.com/docs/opensource/guidelines/linux-packages),
    checked against `https://packages.byjg.com/byjg.gpg` before anything is deployed
 3. `wrangler pages deploy dist`

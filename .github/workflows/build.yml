@@ -2,7 +2,8 @@ name: Build and test
 
 # One workflow for a pull request:
 #   1. Check Build Artifacts: 'npm run build' leaves nothing to commit (what it generates
-#      for the site, src/generated/, is not committed; docs/scripts and the completion are)
+#      for the site, src/generated/, is not committed; docs/scripts and the completion are),
+#      and the packages of the scripts it makes pass tests_build/build-shs.sh
 #   2. the end-to-end tests of what the pull request changed, once the build is right: for
 #      a script of public/scripts, its own test and all-scripts, which checks what every
 #      script must do. tests_e2e/run.sh decides (--changed), so that the same choice can
@@ -40,6 +41,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # The whole history: the build gives each script a version and a changelog from it
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -52,6 +56,9 @@ jobs:
 
       - name: Run build
         run: npm run build
+
+      - name: Test the packages of the scripts
+        run: tests_build/build-shs.sh
 
       - name: Check for uncommitted changes
         run: |
@@ -189,6 +196,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # The whole history: the build gives each script a version and a changelog from it
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

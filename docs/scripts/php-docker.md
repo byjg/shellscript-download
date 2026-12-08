@@ -21,8 +21,8 @@ using the byjg/php:<version>-cli image.
 
 Options:
   --add <packages>      Install additional Alpine packages (comma-separated list).
-                        Saved to $HOME/.shellscript/php/packages.conf and 
-                        re-applied on every install/update, with phpNN- prefixes 
+                        Saved to $HOME/.shellscript/php/packages.conf and
+                        re-applied on every install/update, with phpNN- prefixes
                         rewritten to the target version (php83-gd becomes php86-gd
                         on 8.6).
                         Example: --add php83-gd,php83-intl,git,bash
@@ -77,4 +77,4 @@ Examples:
 
 ```
 
-[Script page](https://shellscript.download/scripts/php-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/php-docker.sh)
+[Script page](https://shellscript.download/scripts/php-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/php-docker.sh) · [Changelog](https://shellscript.download/scripts/php-docker.changelog.txt)

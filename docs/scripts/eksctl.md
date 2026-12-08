@@ -34,4 +34,4 @@ Examples:
   load.sh eksctl -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/eksctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/eksctl.sh)
+[Script page](https://shellscript.download/scripts/eksctl) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/eksctl.sh) · [Changelog](https://shellscript.download/scripts/eksctl.changelog.txt)

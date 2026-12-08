@@ -48,4 +48,4 @@ Examples:
   load.sh remove -- dokku-docker      # the data folder stays
 ```
 
-[Script page](https://shellscript.download/scripts/dokku-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/dokku-docker.sh)
+[Script page](https://shellscript.download/scripts/dokku-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/dokku-docker.sh) · [Changelog](https://shellscript.download/scripts/dokku-docker.changelog.txt)

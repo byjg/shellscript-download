@@ -66,4 +66,4 @@ Examples:
 
 ```
 
-[Script page](https://shellscript.download/scripts/node-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/node-docker.sh)
+[Script page](https://shellscript.download/scripts/node-docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/node-docker.sh) · [Changelog](https://shellscript.download/scripts/node-docker.changelog.txt)

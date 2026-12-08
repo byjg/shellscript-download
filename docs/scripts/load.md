@@ -46,4 +46,4 @@ Environment:
                 a tool. Without it GitHub answers 60 requests an hour per address.
 ```
 
-[Script page](https://shellscript.download/scripts/load) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/load.sh)
+[Script page](https://shellscript.download/scripts/load) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/load.sh) · [Changelog](https://shellscript.download/scripts/load.changelog.txt)

@@ -43,4 +43,4 @@ Examples:
                                     networking mode back on
 ```
 
-[Script page](https://shellscript.download/scripts/wsl-publish) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/wsl-publish.sh)
+[Script page](https://shellscript.download/scripts/wsl-publish) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/wsl-publish.sh) · [Changelog](https://shellscript.download/scripts/wsl-publish.changelog.txt)
