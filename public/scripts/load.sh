@@ -890,7 +890,7 @@ update_all() {
   while IFS= read -r name <&3; do
     file="$(script_path "$name")"
     # Not there: the loader of a machine installed before its folder
-    before="$(cksum < "$file" 2>/dev/null || true)"
+    before="$(cksum 2>/dev/null < "$file" || true)"
     have="$(shs_version "$file")"
     pin="$(pin_of "$file")"
     latest="$(latest_of "$name" "${versions}/versions.txt")"
