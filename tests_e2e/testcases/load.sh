@@ -460,12 +460,17 @@ GNUPGHOME="$(mktemp -d)" bash -c 'gpg --batch --quiet --passphrase "" --quick-ge
 cp /repo/install/load-completion.sh "${site}/install/"
 to_site /repo/install/loader > "${site}/install/loader"
 # The key of the loader, in place of the one of shellscript.download
-to_site "${SCRIPTS_DIR}/load.sh" | awk -v key="$test_key" '
+to_site "${PACKED_DIR}/load.sh" | awk -v key="$test_key" '
   /^SHELLSCRIPT_SIGNING_KEY="$/ { print "SHELLSCRIPT_SIGNING_KEY=\"" key "\""; skip = 1; next }
   skip && /^"$/ { skip = 0; next }
   !skip' > "${site}/scripts/load.sh"
 gpg --export > "${site}/byjg.gpg"
 for file in "${site}"/scripts/load.sh "${site}"/install/*; do sign "$file"; done
+# The loader, as a package too: what the installer and --update download
+publish "${site}/scripts/load.sh" load 20260101.0
+# The options of the scripts published, for the completion
+printf 'jq --version\nonly-published-e2e --only-option-e2e\n' > "${site}/scripts/completion.txt"
+sign "${site}/scripts/completion.txt"
 python3 -m http.server 8765 --bind 127.0.0.1 --directory "$site" >/dev/null 2>&1 &
 server=$!
 for _ in $(seq 50); do curl -fs "${url}/byjg.gpg" >/dev/null && break; sleep 0.2; done
@@ -716,29 +721,135 @@ assert_exists "${shared}/shared-e2e.changelog"
 assert_missing "${cached}/shared-e2e.sh"
 sudo rm -rf "$shared"
 
-# The completion, as the loader replaces its own files
+# The completion: the loader writes it, and takes nothing from the site for it (an older
+# loader downloads install/load-completion.sh: one changed there, even signed, is not used)
 echo "# tampered-e2e" >> "${site}/install/load-completion.sh"
-assert_exit 3 "${signed_loader} --completion"
-assert_no_output "cat '${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh'" "tampered-e2e"
 sign "${site}/install/load-completion.sh"
+rm -f "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 assert_exit 0 "${signed_loader} --completion"
+assert_output "cat '${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh'" "_load_sh_completion"
+assert_no_output "cat '${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh'" "tampered-e2e"
 
-# The installer, with the key of its site
+# The installer, with the key of its site: load.shs, checked, in a folder of its own, and
+# bin/load.sh a link to it
 installed="${SHELLSCRIPT_HOME}/bin/load.sh"
-cp "$installed" /tmp/e2e-installed-load.sh
-echo "# tampered-e2e" >> "${site}/scripts/load.sh"
+loader_file="${SHELLSCRIPT_HOME}/loader/load.sh"
+cp "$loader_file" /tmp/e2e-installed-load.sh
+sed -i 's/^set -euo pipefail$/set -euo pipefail # tampered-e2e/' "${site}/scripts/load.shs"
 assert_exit 3 "sh ${site}/install/loader"
 assert_log "is not signed by ${url}/byjg.gpg"
-assert_output "cmp '${installed}' /tmp/e2e-installed-load.sh && echo kept" "kept"
-sign "${site}/scripts/load.sh"
+assert_output "cmp '${loader_file}' /tmp/e2e-installed-load.sh && echo kept" "kept"
+publish "${site}/scripts/load.sh" load 20260101.0
 assert_exit 0 "sh ${site}/install/loader"
-assert_output "cmp '${site}/scripts/load.sh' '${installed}' && echo installed" "installed"
-assert_missing "${installed}.new"
+assert_output "readlink '${installed}'" "../loader/load.sh"
+assert_output "readlink '${SHELLSCRIPT_HOME}/bin/shs'" "load.sh"
+assert_output "cmp <(gpgv --keyring '${site}/byjg.gpg' --output - '${site}/scripts/load.shs' 2>/dev/null | sed '/^#==> CHANGELOG\$/,\$d') '${loader_file}' && echo installed" "installed"
+assert_output "cat '${SHELLSCRIPT_HOME}/loader/load.changelog'" "20260101.0: e2e 20260101.0"
+assert_output "cat '${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh'" "_load_sh_completion"
+assert_missing "${SHELLSCRIPT_HOME}/loader/load.shs"
+assert_missing "${SHELLSCRIPT_HOME}/loader/load.checked"
 assert_missing "${installed}.sig"
+
+# The loader, a package as any script: --update updates it when a newer one is published,
+# and only when it is signed. In a HOME of its own, installed from the site.
+loader_home="$(mktemp -d)"
+lh_loader="HOME=${loader_home} PATH=${nosudo}:\$PATH ${loader_home}/.shellscript/bin/load.sh"
+assert_exit 0 "HOME=${loader_home} sh ${site}/install/loader"
+assert_output "cat '${loader_home}/.shellscript/downloads/completion.txt'" "only-published-e2e --only-option-e2e"
+publish "${site}/scripts/load.sh" load 20260102.0
+versions load 20260102.0 jq 20260101.0
+sed -i 's/^set -euo pipefail$/set -euo pipefail # tampered-e2e/' "${site}/scripts/load.shs"
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "grep '^load.sh ' '${LOG_FILE}'" "could not be downloaded, kept as it is"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260101.0"
+publish "${site}/scripts/load.sh" load 20260102.0
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "grep '^load.sh ' '${LOG_FILE}'" "updated from 20260101.0 to 20260102.0"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260102.0"
+assert_output "readlink '${loader_home}/.shellscript/bin/load.sh'" "../loader/load.sh"
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "grep '^load.sh ' '${LOG_FILE}'" "up to date"
+# load@<version> pins it: --update keeps it, load without @ follows the latest again
+assert_exit 0 "${lh_loader} --dont-run load@20260101.0"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260101.0"
+assert_output "cat '${loader_home}/.shellscript/loader/load.pin'" "20260101.0"
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "grep '^load.sh ' '${LOG_FILE}'" "pinned at 20260101.0, kept"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260101.0"
+assert_exit 0 "${lh_loader} --dont-run load"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260102.0"
+assert_missing "${loader_home}/.shellscript/loader/load.pin"
+# A loader older than its folder cannot be pinned: its --update would not keep the pin
+grep -v '^LOADER_DIR=' "${site}/scripts/load.sh" > /tmp/e2e-old-loader.sh
+publish /tmp/e2e-old-loader.sh load 20250101.0
+publish "${site}/scripts/load.sh" load 20260102.0
+assert_exit 3 "${lh_loader} --dont-run load@20250101.0"
+assert_log "load@20250101.0 cannot be pinned"
+assert_output "sed -n 3p '${loader_home}/.shellscript/loader/load.sh'" "shs-version: 20260102.0"
+assert_missing "${loader_home}/.shellscript/loader/load.pin"
+# The scripts are not where the loader is: without them, it still works
+rm -rf "${loader_home}/.shellscript/downloads"
+assert_exit 0 "${lh_loader} --dont-run jq"
+assert_exists "${loader_home}/.shellscript/downloads/jq.sh"
+# A loader installed before its folder: bin/load.sh a file, and its copy in downloads.
+# --update makes bin/load.sh the link, and the copy goes.
+cp "${loader_home}/.shellscript/loader/load.sh" /tmp/e2e-file-load.sh
+rm -f "${loader_home}/.shellscript/bin/load.sh"
+cp /tmp/e2e-file-load.sh "${loader_home}/.shellscript/bin/load.sh"
+cp /tmp/e2e-file-load.sh "${loader_home}/.shellscript/downloads/load.sh"
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "readlink '${loader_home}/.shellscript/bin/load.sh'" "../loader/load.sh"
+assert_missing "${loader_home}/.shellscript/downloads/load.sh"
+
+# The completion: before --, the options of load.sh and the names of the scripts this
+# machine has or can download (versions.txt); after --, the options of the script, read
+# from it, which it does not run, or from completion.txt for one the machine does not have
+cat > /tmp/e2e-complete.sh <<'COMPLETE'
+source "$HOME/.shellscript/shellrc/01-load-completion.sh"
+COMP_WORDS=("$@")
+COMP_CWORD=$(($# - 1))
+_load_sh_completion
+printf '%s\n' "${COMPREPLY[@]}"
+COMPLETE
+cat > "${loader_home}/.shellscript/downloads/probe-e2e.sh" <<'PROBE'
+#!/usr/bin/env bash
+touch /tmp/e2e-probe-ran
+print_usage() {
+  cat <<'USAGE'
+Usage: probe-e2e [options]
+  --probe-option-e2e   An option
+USAGE
+}
+PROBE
+rm -f /tmp/e2e-probe-ran
+complete_words="HOME=${loader_home} bash /tmp/e2e-complete.sh"
+assert_output "${complete_words} load.sh --out" "--outdated"
+assert_output "${complete_words} load.sh '' | grep -x jq" "jq"
+assert_output "${complete_words} load.sh '' | grep -x probe-e2e" "probe-e2e"
+assert_output "${complete_words} load.sh '' | grep -x load" "load"
+versions load 20260102.0 jq 20260101.0 only-published-e2e 20260101.0
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_output "${complete_words} load.sh only-pub" "only-published-e2e"
+assert_output "${complete_words} load.sh probe-e2e -- --probe" "--probe-option-e2e"
+assert_output "${complete_words} load.sh --developer /tmp probe-e2e@1 -- --probe" "--probe-option-e2e"
+assert_output "${complete_words} load.sh --update jq -- --v" "--version"
+assert_output "${complete_words} load.sh load -- --update-s" "--update-system"
+assert_output "${complete_words} load.sh only-published-e2e -- --only" "--only-option-e2e"
+assert_missing /tmp/e2e-probe-ran
+# Before --, after the script: the options of load.sh, and --; not those of the script
+assert_output "${complete_words} load.sh probe-e2e --dont" "--dont-run"
+assert_output "${complete_words} load.sh probe-e2e - | grep -x -- --" "--"
+assert_no_output "${complete_words} load.sh probe-e2e --probe" "--probe-option-e2e"
+# completion.txt changed after it was signed: not used, the one there stays
+echo "only-published-e2e --tampered-e2e" >> "${site}/scripts/completion.txt"
+assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_no_output "${complete_words} load.sh only-published-e2e -- --tamp" "--tampered-e2e"
+assert_output "${complete_words} load.sh only-published-e2e -- --only" "--only-option-e2e"
 
 kill "$server"
 unset GNUPGHOME
-cp /tmp/e2e-installed-load.sh "$installed"
+cp /tmp/e2e-installed-load.sh "$loader_file"
+rm -f "${cached}/versions.txt" "${cached}/completion.txt"
 rm -rf "${cached}/pinned-e2e.sh" "${cached}/pinned-e2e.changelog" "${init}" "${cached:?}/lib"
 cp "${PACKED_DIR}/jq.sh" "${PACKED_DIR}/jq.changelog" "${cached}/"
 cp /repo/install/load-completion.sh "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"

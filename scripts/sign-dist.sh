@@ -39,7 +39,7 @@ for file in "${dist}"/scripts/*.shs; do
   echo "signed: ${file#"${dist}/"}"
 done
 
-for file in "${dist}"/scripts/*.sh "${dist}"/scripts/lib/*.sh "${dist}/scripts/versions.txt" "${dist}"/scripts/*.changelog.txt \
+for file in "${dist}"/scripts/*.sh "${dist}"/scripts/lib/*.sh "${dist}/scripts/versions.txt" "${dist}/scripts/completion.txt" "${dist}"/scripts/*.changelog.txt \
     "${dist}/install/loader" "${dist}/install/load-completion.sh"; do
   gpg --batch --yes --quiet --detach-sign -o "${file}.sig" "$file"
   if ! gpgv --keyring "${GNUPGHOME}/published.gpg" "${file}.sig" "$file" 2>/dev/null; then

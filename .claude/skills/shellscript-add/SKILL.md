@@ -80,6 +80,12 @@ MANIFEST
 }
 ```
 
+The bash completion of `load.sh <name> -- --<TAB>` reads the options from `print_usage`, without
+running the script (for a script the machine does not have, the build reads them into
+`completion.txt`, which the loader downloads): each line of the `cat <<'USAGE'` text that starts with spaces and then `-`
+gives its `-x`/`--word` options. Keep that layout (one option per line, indented, the heredoc
+named `USAGE`), and the options complete with no other change.
+
 Optional manifest key for scripts that change the **system** (via sudo: packages, a
 repository, services): add `UNINSTALL_CMD=<subcommand>`. `remove.sh` runs `<name>.sh
 <subcommand>` before its normal file cleanup. What the script changed on the system is there
@@ -526,7 +532,11 @@ bash public/scripts/load.sh --developer ./public/scripts <name> -- --dry-run
 bash public/scripts/load.sh --developer ./public/scripts <name> -- --help
 bash public/scripts/load.sh --developer ./public/scripts <name> -- --manifest
 
-# 4. Regenerate website pages
+# 4. The options the completion offers for it ('load.sh <name> --<TAB>'): each one of
+#    print_usage, read from the file
+bash -c 'source public/install/load-completion.sh; _load_sh_options public/scripts/<name>.sh'
+
+# 5. Regenerate website pages
 npm run build
 ```
 
@@ -631,8 +641,7 @@ If `npm run build` fails, check:
 - [ ] No direct `curl`/`wget` calls — uses injected `fetch`/`download` helpers
 - [ ] File is executable in git (`git update-index --chmod=+x`)
 - [ ] `npm run build` completes without errors
-- [ ] Generated files are staged: `docs/scripts/` and `public/install/load-completion.sh`
-      (`src/generated/` is not committed)
+- [ ] Generated files are staged: `docs/scripts/` (`src/generated/` is not committed)
 
 ## Commit
 
@@ -641,6 +650,6 @@ its test, any `lib/` file it touched and the generated files together:
 
 ```bash
 git add public/scripts/<name>.sh tests_e2e/testcases/<name>.sh public/scripts/lib \
-  docs/scripts public/install/load-completion.sh
+  docs/scripts
 git commit -m "Add <name>.sh: <one-line description>"
 ```

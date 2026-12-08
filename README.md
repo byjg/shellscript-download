@@ -65,9 +65,8 @@ load.sh php-docker -- --help
   `load.sh --update-system` updates those too, asking for sudo only for what changed; one you
   downloaded before moves there with it. Run both as yourself, not with sudo.
   `load.sh --outdated` lists what `--update` would download, and downloads nothing.
-- What is downloaded from shellscript.download (a script, the files the scripts share, the
-  loader and its completion) is published with a signature, `<file>.sig`. The loader uses it only
-  when that is the signature of the key written in `load.sh`, the one of
+- What is downloaded from shellscript.download (a script, the loader) is published signed. The
+  loader uses it only when that is the signature of the key written in `load.sh`, the one of
   `https://packages.byjg.com/byjg.gpg`; otherwise it stops and keeps what it had. See
   [Signed downloads](docs/signatures.md).
 - The script is executed unless `--dont-run` is given, and `load.sh` exits with its status code.
