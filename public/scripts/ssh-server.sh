@@ -96,8 +96,6 @@ PACKAGES_STATE="${STATE}/installed-packages.conf"
 PORTS_STATE="${STATE}/opened-ports.conf"
 DROPIN="/etc/ssh/sshd_config.d/10-shellscript.conf"
 
-is_wsl() { grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }
-
 sshd_path() { command -v sshd 2>/dev/null || { [[ -x /usr/sbin/sshd ]] && echo /usr/sbin/sshd; }; }
 
 # The systemd unit: 'ssh' on Debian and Ubuntu, 'sshd' on the others. Read from the unit
@@ -133,7 +131,7 @@ reload_sshd() {
     elif [[ "${1-}" == "start" ]]; then
       run "${SUDO} rc-service sshd start"
     fi
-  elif [[ "${1-}" == "start" ]] && ! is_wsl; then
+  elif [[ "${1-}" == "start" ]] && ! is_wsl2; then
     log "No service manager is running here: start it with 'sudo $(sshd_path)'"
   fi
 }
@@ -197,7 +195,7 @@ if [[ "${OSTYPE:-}" != linux* ]]; then
 fi
 
 if [[ -z "$PORT" ]]; then
-  if is_wsl; then PORT=2222; else PORT=22; fi
+  if is_wsl2; then PORT=2222; else PORT=22; fi
 fi
 if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
   err "--port must be a number from 1 to 65535: ${PORT}"
@@ -334,15 +332,7 @@ fi
 
 # --- WSL: systemd starts sshd ----------------------------------------------
 wsl_restart=0
-if is_wsl && [[ ! -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
-  log "Turning on systemd in /etc/wsl.conf, which starts sshd with the distro"
-  if grep -qE '^[[:space:]]*systemd[[:space:]]*=' /etc/wsl.conf 2>/dev/null; then
-    run "${SUDO} sed -i -E 's/^[[:space:]]*systemd[[:space:]]*=.*/systemd=true/' /etc/wsl.conf"
-  elif grep -q '^\[boot\]' /etc/wsl.conf 2>/dev/null; then
-    run "${SUDO} sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf"
-  else
-    run "printf '\n[boot]\nsystemd=true\n' | ${SUDO} tee -a /etc/wsl.conf >/dev/null"
-  fi
+if wsl_systemd_on; then
   run "${SUDO} systemctl enable $(ssh_unit)"
   wsl_restart=1
 else
@@ -353,9 +343,7 @@ system_user_add ssh-server
 
 log "Done. sshd listens on port ${PORT}: ssh -p ${PORT} $(id -un)@$(hostname)"
 
-if is_wsl; then
+if is_wsl2; then
   log "WSL: to reach it from the other machines, on the IP of Windows: load.sh wsl-publish -- --port ${PORT}"
-  if [[ "$wsl_restart" == "1" ]]; then
-    log "To start systemd, and sshd with it: run 'wsl.exe --shutdown' in Windows, then open the distro again."
-  fi
+  [[ "$wsl_restart" != "1" ]] || wsl_restart_hint sshd
 fi
