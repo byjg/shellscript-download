@@ -422,6 +422,15 @@ rm -f "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 assert_exit 0 "${LOADER} --completion"
 assert_exists "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 
+step "load: its folders are written by the user alone, and the cache is the user's alone, also where they were not"
+# The permissions of each folder, without the setgid bit some homes have (Alpine)
+modes="for d in ${SHELLSCRIPT_HOME} ${SHELLSCRIPT_HOME}/bin ${SHELLSCRIPT_HOME}/loader ${SHELLSCRIPT_HOME}/shellrc ${SHELLSCRIPT_HOME}/downloads; do stat -c %a \"\$d\" | grep -o '...\$'; done | tr '\n' ' '"
+assert_output "$modes" "755 755 755 755 700 "
+chmod 775 "${SHELLSCRIPT_HOME}" "${SHELLSCRIPT_HOME}"/{bin,loader,shellrc,downloads}
+assert_output "$modes" "775 775 775 775 775 "
+assert_exit 0 "${LOADER} --dont-run jq"
+assert_output "$modes" "755 755 755 755 700 "
+
 step "load: uses only what is signed by the key it has"
 # A site of the test: packages of the working copy, signed by a key of the test, served
 # from here. The loader and the installer are the working copy too, with that site and

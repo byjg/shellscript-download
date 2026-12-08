@@ -525,6 +525,14 @@ SYSTEM_SCRIPTS_DIR="${SHELLSCRIPT_SYSTEM_HOME}/scripts"
 # clears the cache leaves it. ~/.shellscript/bin/load.sh is a link to it.
 LOADER_DIR="$HOME/.shellscript/loader"
 
+# What runs as the user is changed by the user alone: no folder of the loader is writable by
+# the group or others (a umask of 002 makes them so; others still read and run what is in
+# bin). The cache is the user's alone: it keeps the arguments each script was installed
+# with (<script>.args), which may say what others should not see.
+chmod go-w "$SHELLSCRIPT_HOME" "$SHELLSCRIPT_BIN" "$SHELLSCRIPT_SHELLRC"
+[[ ! -d "$LOADER_DIR" ]] || chmod go-w "$LOADER_DIR"
+chmod 700 "$USER_SCRIPTS_DIR"
+
 # script_path <script>: the file of a script, where it is or where it would be
 script_path() {
   if [[ -n "$DEVELOPER_PATH" ]]; then printf '%s/%s.sh\n' "$DEVELOPER_PATH" "$1"

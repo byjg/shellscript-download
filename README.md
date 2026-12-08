@@ -55,8 +55,8 @@ load.sh php-docker -- --help
 ## How the loader works
 
 - A script that is not on the machine yet is downloaded from
-  `https://shellscript.download/scripts/<script>.sh` and cached in
-  `$HOME/.shellscript/downloads`.
+  `https://shellscript.download/scripts/<script>.shs` (its package) and cached in
+  `$HOME/.shellscript/downloads`, which only you can read.
 - The cached copy is used on the next runs. `load.sh --update <script>` downloads it again.
 - A script that changes the system (Docker, Podman, QEMU, ...) is kept once for every user of
   the machine, owned by root, in `/var/lib/shellscript/scripts`: downloading it asks for sudo.
