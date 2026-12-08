@@ -38,4 +38,4 @@ Examples:
   sudo ~/.shellscript/bin/load.sh remove -- podman --force
 ```
 
-[Script page](https://shellscript.download/scripts/remove) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/remove.sh)
+[Script page](https://shellscript.download/scripts/remove) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/remove.sh) · [Changelog](https://shellscript.download/scripts/remove.changelog.txt)

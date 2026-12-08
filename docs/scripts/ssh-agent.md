@@ -40,4 +40,4 @@ Examples:
   load.sh ssh-agent -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/ssh-agent) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ssh-agent.sh)
+[Script page](https://shellscript.download/scripts/ssh-agent) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ssh-agent.sh) · [Changelog](https://shellscript.download/scripts/ssh-agent.changelog.txt)

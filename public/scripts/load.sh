@@ -30,6 +30,15 @@
 
 set -euo pipefail
 
+# The version of this loader: the build (scripts/build-shs.sh) writes it in what is
+# published; "dev" is the working copy.
+# shellcheck disable=SC2034  # shown by --version
+LOADER_VERSION="dev"
+# What a package (.shs) needs of the loader, its line '# shs-requires-loader: N': raised
+# only when a change of the loader is one a package written for it cannot do without.
+# shellcheck disable=SC2034  # checked when a package is unpacked
+LOADER_API=1
+
 # Root installs for itself, in its own HOME. Never in the HOME of another user, as with
 # 'sudo -E': what it wrote there would belong to root, and that user could not change it.
 if [[ "${EUID:-$(id -u)}" -eq 0 && ! -O "${HOME:-}" ]]; then

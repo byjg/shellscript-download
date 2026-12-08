@@ -31,4 +31,4 @@ Examples:
   load.sh maven -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/maven) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/maven.sh)
+[Script page](https://shellscript.download/scripts/maven) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/maven.sh) · [Changelog](https://shellscript.download/scripts/maven.changelog.txt)

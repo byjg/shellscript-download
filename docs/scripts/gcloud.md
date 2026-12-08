@@ -33,4 +33,4 @@ Examples:
   load.sh gcloud -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/gcloud) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/gcloud.sh)
+[Script page](https://shellscript.download/scripts/gcloud) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/gcloud.sh) · [Changelog](https://shellscript.download/scripts/gcloud.changelog.txt)

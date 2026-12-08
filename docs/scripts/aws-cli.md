@@ -33,4 +33,4 @@ Examples:
   load.sh aws-cli -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/aws-cli) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/aws-cli.sh)
+[Script page](https://shellscript.download/scripts/aws-cli) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/aws-cli.sh) · [Changelog](https://shellscript.download/scripts/aws-cli.changelog.txt)

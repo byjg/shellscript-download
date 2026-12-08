@@ -44,4 +44,4 @@ Examples:
   sudo ~/.shellscript/bin/load.sh docker -- --user alice
 ```
 
-[Script page](https://shellscript.download/scripts/docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/docker.sh)
+[Script page](https://shellscript.download/scripts/docker) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/docker.sh) · [Changelog](https://shellscript.download/scripts/docker.changelog.txt)

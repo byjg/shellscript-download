@@ -118,4 +118,4 @@ Examples:
   qemu-vm start --image alpine-3.22
 ```
 
-[Script page](https://shellscript.download/scripts/qemu) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/qemu.sh)
+[Script page](https://shellscript.download/scripts/qemu) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/qemu.sh) · [Changelog](https://shellscript.download/scripts/qemu.changelog.txt)

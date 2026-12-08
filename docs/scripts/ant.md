@@ -31,4 +31,4 @@ Examples:
   load.sh ant -- --dry-run
 ```
 
-[Script page](https://shellscript.download/scripts/ant) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ant.sh)
+[Script page](https://shellscript.download/scripts/ant) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/ant.sh) · [Changelog](https://shellscript.download/scripts/ant.changelog.txt)

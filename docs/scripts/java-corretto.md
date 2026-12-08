@@ -44,4 +44,4 @@ Examples:
   load.sh java-corretto -- --manifest --version 21
 ```
 
-[Script page](https://shellscript.download/scripts/java-corretto) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-corretto.sh)
+[Script page](https://shellscript.download/scripts/java-corretto) · [Source](https://github.com/byjg/shellscript-download/blob/main/public/scripts/java-corretto.sh) · [Changelog](https://shellscript.download/scripts/java-corretto.changelog.txt)
