@@ -159,6 +159,9 @@ rm -f "$TMP_FILE"
 # kept in a folder of its own, and ~/.shellscript/bin/load.sh is a link to it.
 LOADER_DIR="$HOME/.shellscript/loader"
 mkdir -p "$HOME/.shellscript/bin" "$LOADER_DIR" "$HOME/.shellscript/downloads"
+# As load.sh keeps them: its folders writable by the user alone, the cache the user's alone
+chmod go-w "$HOME/.shellscript" "$HOME/.shellscript/bin" "$LOADER_DIR" "$HOME/.shellscript/shellrc"
+chmod 700 "$HOME/.shellscript/downloads"
 if [ "$DEVELOPER" = "1" ]; then
   cp "${SCRIPT_DIR}/../scripts/load.sh" "$LOADER_DIR/load.sh"
 else

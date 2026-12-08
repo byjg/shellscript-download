@@ -168,11 +168,14 @@ the removal do, so that it never asks for sudo. `lib/system-packages.sh` stops w
 | `SHELLSCRIPT_HOME` | `$HOME/.shellscript` | Base directory for all installations |
 | `SHELLSCRIPT_BIN` | `$HOME/.shellscript/bin` | Wrapper scripts (on `PATH` via the loader) |
 | `SHELLSCRIPT_SHELLRC` | `$HOME/.shellscript/shellrc` | Shell init snippets sourced at login |
-| `SHELLSCRIPT_DOWNLOADS` | `$HOME/.shellscript/downloads` | Cached script downloads |
+| `SHELLSCRIPT_DOWNLOADS` | `$HOME/.shellscript/downloads` | Cached script downloads (mode 700: the user's alone) |
 | `SHELLSCRIPT_SYSTEM_HOME` | `/var/lib/shellscript` | State of what the scripts installed on the system, for every user (see above) |
 
 All four directories are created by `load.sh` before `exec`, so scripts don't need to
 `mkdir -p` them (though doing so is harmless).
+
+`load.sh` keeps its folders (`~/.shellscript`, `bin`, `loader`, `shellrc`) writable by the user
+alone, whatever the umask, and the cache (`downloads`) the user's alone (700).
 
 **Use these variables for paths instead of hardcoding `$HOME/.shellscript/…`:**
 
