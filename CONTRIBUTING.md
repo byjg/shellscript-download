@@ -108,7 +108,7 @@ following so scripts can use them without redeclaring:
 | `fetch "<url>"`, `download "<url>" "<file>"` | Read a URL to stdout, or save it to a file, with curl or wget. One that fails is tried again, 3 times in all, 2 seconds apart, and ends with the exit code of the last attempt. With `GITHUB_TOKEN` set they send it to `api.github.com`, and to no other host |
 | `github_latest_tag jqlang/jq` | Prints the tag of the latest release of a GitHub repository (`jq-1.8.2`). It reads where `github.com/<owner>/<repo>/releases/latest` redirects to, with `final_url "<url>"`, so it costs no request of the GitHub API, which allows 60 an hour. Loaders older than it do not have it: fall back to the API, as `maven.sh` does |
 | `already_installed "<url>" <file>`, `record_installed "<url>" <file>` | For a script that only knows the version by downloading: `record_installed` writes down what the URL served when it was installed, and `already_installed` is true while the URL still serves that, so the script can skip the download. See `aws-cli.sh` |
-| `require_script jq` | Runs `load.sh jq` unless the `jq` command is already on `PATH`. A second argument names the command when it differs from the script |
+| `require_script jq` | Runs `load.sh jq` (at its pinned version, if it is pinned) unless the `jq` command is already on `PATH`. A second argument names the command when it differs from the script |
 | `SUDO="$(sudo_cmd)"` | What goes before a command to run it as root: nothing for root, `sudo` for anyone else. Set once; then `run "${SUDO} apt-get …"`. Check that sudo is there only before what needs it, `[[ -z "$SUDO" ]] \|\| require_cmd sudo`: a run that needs no sudo works where it is not installed |
 
 `log` and `err` use `basename "$0"` so the script name in the output is always correct.
@@ -333,7 +333,8 @@ A script that needs a tool installed by another script of the catalog calls `req
 if declare -F require_script >/dev/null; then require_script jq; else require_cmd jq; fi
 ```
 
-`require_script jq` does nothing when `jq` is already available, and runs `load.sh jq` otherwise.
+`require_script jq` does nothing when `jq` is already available, and runs `load.sh jq` otherwise
+(`load.sh jq@<version>` when jq is pinned at a version, so the pin stays).
 It writes to stderr only, so it can be called where the output of the script is being captured.
 With `--dry-run` it prints what it would install and installs nothing.
 

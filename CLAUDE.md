@@ -24,7 +24,7 @@ final_url "<url>"              # where a URL leads after its redirects, without 
 github_latest_tag <owner/repo> # tag of the latest release, without the GitHub API and its quota
 already_installed "<url>" <file>  # true when what the URL serves is what record_installed wrote down
 record_installed "<url>" <file>   # after an install: remember what the URL served
-require_script <script> [cmd]  # run 'load.sh <script>' unless <cmd> (default: <script>) exists
+require_script <script> [cmd]  # run 'load.sh <script>' (@<pin> if pinned) unless <cmd> (default: <script>) exists
 sudo_cmd                       # SUDO="$(sudo_cmd)": nothing for root, sudo otherwise; then ${SUDO} <cmd>
 system_state <script>          # /var/lib/shellscript/<script>: state of the system half, for every user
 system_state_add <file> [line...]  # add lines to a file of the system state (no sudo when it has them)
