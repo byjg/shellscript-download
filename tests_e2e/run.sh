@@ -82,7 +82,7 @@ make_vm_key() {
   VM_KEY_DIR="$(mktemp -d)"
   VM_KEY="${VM_KEY_DIR}/key"
   ssh-keygen -q -t ed25519 -N '' -C shellscript-e2e -f "$VM_KEY"
-  trap 'rm -rf "$VM_KEY_DIR"' EXIT
+  trap 'rm -rf "$VM_KEY_DIR" "$PACKED_DIR"' EXIT
 }
 
 # vm_stage "<what>": where the run of a VM is, for a log that would otherwise be silent
@@ -161,7 +161,8 @@ run_in_vm() {
   vm_stage "preparing the VM"
   # Where container.sh expects the repository, as a container mounts it
   if ! tar -C "$PUBLIC_DIR" -czf - . | vm_ssh "$VM_USER" "${as_root} mkdir -p /repo && ${as_root} tar -xzf - -C /repo" \
-      || ! tar -C "$TESTS_DIR" -czf - . | vm_ssh "$VM_USER" "${as_root} mkdir -p /tests && ${as_root} tar -xzf - -C /tests"; then
+      || ! tar -C "$TESTS_DIR" -czf - . | vm_ssh "$VM_USER" "${as_root} mkdir -p /tests && ${as_root} tar -xzf - -C /tests" \
+      || ! tar -C "$PACKED_DIR" -czf - . | vm_ssh "$VM_USER" "${as_root} mkdir -p /packed && ${as_root} tar -xzf - -C /packed"; then
     echo "run.sh: could not reach the VM ${name} over SSH" >&2
     code=1
   elif ! vm_ssh "$VM_USER" "${as_root} env E2E_VM=${VM_USER} sh /tests/shared/container.sh ${test}"; then
@@ -306,11 +307,29 @@ if [[ -n "$list_only" ]]; then
   exit 0
 fi
 
+# The scripts as the loader keeps them once it has downloaded them: each one packed
+# (scripts/pack-shs.sh), its lib inside, and its changelog next to it. container.sh puts
+# them in the cache of the loader (/packed): the tests run what a user runs.
+PACKED_DIR="$(mktemp -d)"
+trap 'rm -rf "$PACKED_DIR"' EXIT
+chmod 755 "$PACKED_DIR"
+for source in "${PUBLIC_DIR}"/scripts/*.sh; do
+  name="$(basename "$source" .sh)"
+  if ! "${TESTS_DIR}/../scripts/pack-shs.sh" "$source" 0.e2e >"${PACKED_DIR}/${name}.shs"; then
+    echo "run.sh: could not pack ${name}.sh" >&2
+    exit 2
+  fi
+  sed '/^#==> CHANGELOG$/,$d' "${PACKED_DIR}/${name}.shs" >"${PACKED_DIR}/${name}.sh"
+  sed '1,/^#==> CHANGELOG$/d' "${PACKED_DIR}/${name}.shs" >"${PACKED_DIR}/${name}.changelog"
+  chmod 755 "${PACKED_DIR}/${name}.sh"
+  rm -f "${PACKED_DIR}/${name}.shs"
+done
+
 # run_in_container <test> <image>: runs the test in a fresh container of the image
 run_in_container() {
   # -e GITHUB_TOKEN, by name: its value comes from the environment, not the command line
   docker run --rm -e "E2E_VERBOSE=${verbose}" ${GITHUB_TOKEN:+-e GITHUB_TOKEN} ${docker_options[@]+"${docker_options[@]}"} \
-    -v "${PUBLIC_DIR}:/repo:ro" -v "${TESTS_DIR}:/tests:ro" \
+    -v "${PUBLIC_DIR}:/repo:ro" -v "${TESTS_DIR}:/tests:ro" -v "${PACKED_DIR}:/packed:ro" \
     "${IMAGES[$2]}" sh /tests/shared/container.sh "$1"
 }
 

@@ -38,7 +38,6 @@ mkdir -p "$packed_dir"
 packed=0
 for source in "${ROOT}"/public/scripts/*.sh; do
   name="$(basename "$source" .sh)"
-  [[ "$name" != "load" ]] || continue
   if ! "$PACK" "$source" 0.test >"${WORK}/${name}.shs"; then fail "${name}: could not be packed"; continue; fi
   script_of "${WORK}/${name}.shs" >"${packed_dir}/${name}.sh"
   chmod +x "${packed_dir}/${name}.sh"
@@ -158,13 +157,15 @@ expect "a change of the lib is not one of a script without it" "20260104.0: a an
 expect "the package has the version and the changelog" "# shs-version: 20260104.1
 $(cat dist/scripts/a.changelog.txt)" "$(sed -n 3p dist/scripts/a.shs; changelog_of dist/scripts/a.shs)"
 expect "the version of the loader is written in it" 'LOADER_VERSION="20260101.0"' "$(grep '^LOADER_VERSION=' dist/scripts/load.sh)"
-expect "the loader is not packed" "" "$(ls dist/scripts/load.shs 2>/dev/null)"
+expect "the loader is packed, with its version written in it" '# shs-version: 20260101.0
+LOADER_VERSION="20260101.0"' "$(grep -e '^# shs-version:' -e '^LOADER_VERSION=' dist/scripts/load.shs)"
 
 step "each version, as it was merged, from when the packages started"
 expect "the versions published: each current one, and the ones before merged with the packer" "a@20260104.0.shs
 a@20260104.1.shs
 b@20260102.0.shs
-c@20260104.0.shs" "$(cd dist/scripts && printf '%s\n' ./*@*.shs | sed 's|^\./||')"
+c@20260104.0.shs
+load@20260101.0.shs" "$(cd dist/scripts && printf '%s\n' ./*@*.shs | sed 's|^\./||')"
 expect "the current version is the package" "" "$(cmp dist/scripts/a.shs dist/scripts/a@20260104.1.shs)"
 expect "a version before is the script as that merge had it" "#!/usr/bin/env bash
 # a.sh: uses x

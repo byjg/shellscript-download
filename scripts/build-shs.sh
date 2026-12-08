@@ -6,13 +6,14 @@
 # Usage: scripts/build-shs.sh [dist]
 #
 # Writes, in <dist>/scripts:
-#   <name>.shs            the package of each script (scripts/pack-shs.sh), except load.sh
+#   <name>.shs            the package of each script (scripts/pack-shs.sh), load.sh included
 #   <name>@<version>.shs  the same, by its version, and one for each version before it
 #                         that was merged with this script there (scripts/pack-shs.sh)
 #   <name>.changelog.txt  the changelog of each script, load.sh included (.txt: a browser
 #                         shows it)
 #   versions.txt          "<name> <version>" of each script, load.sh included
-# and stamps the version of load.sh in its LOADER_VERSION line.
+# and stamps the version of load.sh in its LOADER_VERSION line, in dist/scripts/load.sh and
+# in its packages.
 #
 # A deploy replaces the whole site: the versions before are not kept from the one before,
 # they are made again, each from the merge that made it, with the changelog up to it. The
@@ -76,6 +77,12 @@ version() {
   echo "$version"
 }
 
+# stamp_loader <load.sh> <version>: its line LOADER_VERSION="dev" says the version
+stamp_loader() {
+  grep -q '^LOADER_VERSION="dev"$' "$1" || { echo "Error: load.sh has no line LOADER_VERSION=\"dev\"" >&2; exit 1; }
+  sed -i "s/^LOADER_VERSION=\"dev\"$/LOADER_VERSION=\"$2\"/" "$1"
+}
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 versions="${dist}/scripts/versions.txt"
@@ -95,10 +102,9 @@ for source in "${scripts_dir}"/*.sh; do
   echo "${name} ${ver}" >>"$versions"
 
   if [[ "$name" == "load" ]]; then
-    # The loader is not packed: it is what unpacks
-    grep -q '^LOADER_VERSION="dev"$' "${dist}/scripts/load.sh" || { echo "Error: load.sh has no line LOADER_VERSION=\"dev\"" >&2; exit 1; }
-    sed -i "s/^LOADER_VERSION=\"dev\"$/LOADER_VERSION=\"${ver}\"/" "${dist}/scripts/load.sh"
-    continue
+    # The loader is published with its version, and packed with it
+    stamp_loader "${dist}/scripts/load.sh" "$ver"
+    source="${dist}/scripts/load.sh"
   fi
   "${here}/pack-shs.sh" "$source" "$ver" "$log" >"${dist}/scripts/${name}.shs"
   cp "${dist}/scripts/${name}.shs" "${dist}/scripts/${name}@${ver}.shs"
@@ -112,7 +118,8 @@ for source in "${scripts_dir}"/*.sh; do
     older="${older%:}"
     git cat-file -e "${commit}:scripts/pack-shs.sh" 2>/dev/null || break
     rm -rf "${work}/old" && mkdir -p "${work}/old/lib"
-    git show "${commit}:${source}" >"${work}/old/${name}.sh"
+    git show "${commit}:${scripts_dir}/${name}.sh" >"${work}/old/${name}.sh"
+    [[ "$name" != "load" ]] || stamp_loader "${work}/old/load.sh" "$older"
     old_lib="$(sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "${work}/old/${name}.sh")"
     [[ -z "$old_lib" ]] || git show "${commit}:${scripts_dir}/${old_lib}" >"${work}/old/${old_lib}"
     tail -n "+${line}" "$log" >"${work}/old/changelog"

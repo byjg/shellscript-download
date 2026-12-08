@@ -280,20 +280,26 @@ A script that uses a file it shares with other scripts (`public/scripts/lib/`) n
 SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/docker-wrapper.sh"
 ```
 
-The loader reads that line and downloads the file next to the script, in
-`$HOME/.shellscript/downloads/lib`, with the script and whenever it is missing. It checks its
-signature like the one of the script: everything the loader downloads from shellscript.download is
-signed when the site is deployed (see [Deployment](#deployment)). With `--developer`, the file is
-read from the local folder. The script itself only stops, saying to run `load.sh --update`, when
-the file is not there: a loader older than that does not download it.
+The build pastes that file into the package of the script (see below), which is what the loader
+downloads: the script always runs with the version of the file it was built with. With
+`--developer`, the file is read from the local folder. The script itself only stops, saying to run
+`load.sh --update`, when the file is not there: a loader older than the packages downloads it next
+to the script, and the scripts stay published as they are for those loaders.
 
 ## Packages, versions and changelogs
 
 `npm run build` also publishes each script as a package, `scripts/<name>.shs`
 (`scripts/build-shs.sh`, which packs with `scripts/pack-shs.sh`): one file with the script, its lib
 pasted in where the script sources it, its version and its changelog. On the site it is signed
-inside the file (`gpg --clearsign`). The loader will download packages in place of the script and
-its lib (#105); the scripts and their `.sig` stay published for the loaders that do not.
+inside the file (`gpg --clearsign`). The loader downloads the package, and keeps the script in
+`$HOME/.shellscript/downloads/<name>.sh` with its changelog next to it (`<name>.changelog`); the
+scripts and their `.sig` stay published for the loaders older than the packages.
+
+- `load.sh <script>@<version>` runs that version, and pins it: `--update` and `--upgrade` keep
+  it (`<name>.pin`, which `remove --purge` forgets). `load.sh <script>` follows the latest again.
+- `load.sh --update` downloads `versions.txt`, then only the scripts with a newer version, and
+  shows the lines of their changelog since the version they had.
+- `load.sh --changelog <script>` and `load.sh --version`.
 
 Nothing is written by hand, and nothing is committed: both come from git.
 

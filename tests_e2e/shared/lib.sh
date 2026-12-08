@@ -8,6 +8,8 @@
 set -euo pipefail
 
 SCRIPTS_DIR="/repo/scripts"
+# The scripts packed, as the loader keeps them: what the cache has when a test starts
+PACKED_DIR="/packed"
 TESTCASES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../testcases" && pwd)"
 SHELLSCRIPT_HOME="${HOME}/.shellscript"
 export PATH="${SHELLSCRIPT_HOME}/bin:${PATH}"
