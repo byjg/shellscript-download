@@ -65,7 +65,7 @@ echo >&2
 
 print_usage() {
   cat <<'USAGE'
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -85,6 +85,8 @@ Options:
                      version of the ones installed on this machine
   --installed        List only the scripts installed on this machine, and where: the
                      user's alone, or on the system, for every user
+  --outdated         List the scripts on this machine that have a newer version published:
+                     what --update would download. Downloads nothing else
   --completion       Install/update bash completion for load.sh into ~/.shellscript/shellrc/
   --changelog        Show the changelog of a script: what each of its versions changed
   --version          Show the version of this loader
@@ -113,6 +115,7 @@ UPDATE_SYSTEM=false
 DONT_RUN=false
 LIST=false
 INSTALLED=false
+OUTDATED=false
 UPGRADE=false
 COMPLETION=false
 CHANGELOG=false
@@ -142,6 +145,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --installed)
       INSTALLED=true
+      shift
+      ;;
+    --outdated)
+      OUTDATED=true
       shift
       ;;
     --upgrade)
@@ -722,6 +729,39 @@ install_completion() {
   echo "Installed: ${dest}"
 }
 
+# latest_of <script> <versions.txt>: the version of a script published, or nothing
+latest_of() { awk -v name="$1" '$1 == name { print $2 }' "$2"; }
+
+# 'load.sh --outdated': the scripts this machine has with a newer version published, which
+# is what --update downloads. Only versions.txt is downloaded. A pinned script is listed,
+# and --update keeps it; one an older loader downloaded has no version ("-").
+OUTDATED_FORMAT="%-16s %-14s %-14s %s\n"
+list_outdated() {
+  local versions name file have latest note any=""
+  versions="$(mktemp -d)"
+  download_signed "https://shellscript.download/scripts/versions.txt" "${versions}/versions.txt" || { rm -rf "$versions"; exit 3; }
+  while IFS= read -r name <&3; do
+    file="$(script_path "$name")"
+    have="$(shs_version "$file")"
+    latest="$(latest_of "$name" "${versions}/versions.txt")"
+    # Not published (any more): there is nothing newer to have
+    [[ -n "$latest" && "$have" != "$latest" ]] || continue
+    note=""
+    [[ -z "$(pin_of "$file")" ]] || note="pinned, kept by --update"
+    if [[ -z "$any" ]]; then
+      # shellcheck disable=SC2059  # the format is a constant
+      printf "$OUTDATED_FORMAT" "SCRIPT" "HAVE" "LATEST" "NOTE"
+      # shellcheck disable=SC2059
+      printf "$OUTDATED_FORMAT" "----------------" "--------------" "--------------" "----"
+      any=yes
+    fi
+    # shellcheck disable=SC2059
+    printf "$OUTDATED_FORMAT" "$name" "${have:--}" "$latest" "$note"
+  done 3< <(script_names)
+  rm -rf "$versions"
+  [[ -n "$any" ]] || echo "Every script on this machine is up to date." >&2
+}
+
 if [[ "${LIST}" == true ]]; then
   list_scripts
   exit 0
@@ -729,6 +769,12 @@ fi
 
 if [[ "${INSTALLED}" == true ]]; then
   list_installed
+  exit 0
+fi
+
+if [[ "${OUTDATED}" == true ]]; then
+  [[ -z "$DEVELOPER_PATH" ]] || { echo "Error: --outdated compares with what is published, not with --developer" >&2; exit 2; }
+  list_outdated
   exit 0
 fi
 
@@ -773,7 +819,7 @@ update_all() {
     before="$(cksum < "$file")"
     have="$(shs_version "$file")"
     pin="$(pin_of "$file")"
-    latest="$(awk -v name="$name" '$1 == name { print $2 }' "${versions}/versions.txt")"
+    latest="$(latest_of "$name" "${versions}/versions.txt")"
     if [[ -n "$pin" ]]; then
       printf "$format" "${name}.sh" "pinned at ${pin}, kept"
       continue

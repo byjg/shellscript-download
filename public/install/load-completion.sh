@@ -11,7 +11,7 @@ _load_sh_completion() {
   cur="${COMP_WORDS[COMP_CWORD]}"
 
   if [[ $COMP_CWORD -eq 1 ]]; then
-    mapfile -t COMPREPLY < <(compgen -W "--changelog --completion --developer --dont-run --help --installed --list --update --update-system --upgrade --version -h ant aws-cli buildah byjg-gluo byjg-repo docker doctl dokku dokku-docker eksctl gcloud gh helm java-corretto java-oracle java-temurin jq kubectl kustomize maven nerdctl node-docker nvm php-docker podman qemu ssh-agent ssh-server wsl-publish yq" -- "$cur")
+    mapfile -t COMPREPLY < <(compgen -W "--changelog --completion --developer --dont-run --help --installed --list --outdated --update --update-system --upgrade --version -h ant aws-cli buildah byjg-gluo byjg-repo docker doctl dokku dokku-docker eksctl gcloud gh helm java-corretto java-oracle java-temurin jq kubectl kustomize maven nerdctl node-docker nvm php-docker podman qemu ssh-agent ssh-server wsl-publish yq" -- "$cur")
     return
   fi
 

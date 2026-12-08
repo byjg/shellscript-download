@@ -299,6 +299,8 @@ scripts and their `.sig` stay published for the loaders older than the packages.
   it (`<name>.pin`, which `remove --purge` forgets). `load.sh <script>` follows the latest again.
 - `load.sh --update` downloads `versions.txt`, then only the scripts with a newer version, and
   shows the lines of their changelog since the version they had.
+- `load.sh --outdated` lists the scripts with a newer version published, what `--update` would
+  download, and downloads nothing but `versions.txt`.
 - `load.sh --changelog <script>` and `load.sh --version`.
 
 Nothing is written by hand, and nothing is committed: both come from git.

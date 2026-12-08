@@ -10,7 +10,7 @@ Fetch a script from https://shellscript.download, cache it locally, and optional
 ## Usage
 
 ```text
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -30,6 +30,8 @@ Options:
                      version of the ones installed on this machine
   --installed        List only the scripts installed on this machine, and where: the
                      user's alone, or on the system, for every user
+  --outdated         List the scripts on this machine that have a newer version published:
+                     what --update would download. Downloads nothing else
   --completion       Install/update bash completion for load.sh into ~/.shellscript/shellrc/
   --changelog        Show the changelog of a script: what each of its versions changed
   --version          Show the version of this loader
