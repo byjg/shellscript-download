@@ -560,6 +560,40 @@ assert_missing "${cached}/pinned-e2e.pin"
 assert_exit 0 "${signed_loader} --dont-run pinned-e2e@20260101.0"
 assert_exit 0 "${signed_loader} remove -- pinned-e2e --purge"
 assert_missing "${cached}/pinned-e2e.pin"
+# A script that needs a pinned one: require_script installs it at that version, and the
+# pin stays
+cat > /tmp/e2e-dep.sh <<'PROBE'
+#!/usr/bin/env bash
+# dep-e2e.sh: a script another one needs
+# shs-version: none
+# shs-requires-loader: 1
+case "${1-}" in
+  --manifest) printf 'BIN_FILES=dep-e2e\nFOLDERS=\nSHELLRC_FILE=\n' ;;
+  *) printf '#!/bin/sh\necho "%s"\n' "$(sed -n 3p "${BASH_SOURCE[0]}")" > "${SHELLSCRIPT_BIN}/dep-e2e"
+     chmod +x "${SHELLSCRIPT_BIN}/dep-e2e" ;;
+esac
+PROBE
+publish /tmp/e2e-dep.sh dep-e2e 20260101.0
+publish /tmp/e2e-dep.sh dep-e2e 20260102.0
+fixture needs-dep-e2e <<'PROBE'
+#!/usr/bin/env bash
+set -euo pipefail
+require_script dep-e2e
+dep-e2e
+PROBE
+assert_exit 0 "${signed_loader} dep-e2e@20260101.0"
+assert_exit 0 "${signed_loader} remove -- dep-e2e"
+assert_missing "${SHELLSCRIPT_HOME}/bin/dep-e2e"
+assert_output "${signed_loader} needs-dep-e2e 2>/dev/null" "shs-version: 20260101.0"
+assert_output "cat '${cached}/dep-e2e.pin'" "20260101.0"
+# remove downloads a script it does not have through the loader that runs it: from its
+# site, checked against its key
+rm -f "${cached}/dep-e2e.sh" "${cached}/dep-e2e.changelog"
+assert_exit 0 "${signed_loader} remove -- dep-e2e --purge"
+assert_output "sed -n 3p '${cached}/dep-e2e.sh'" "shs-version: 2026010"
+assert_missing "${SHELLSCRIPT_HOME}/bin/dep-e2e"
+assert_missing "${cached}/dep-e2e.pin"
+rm -f "${cached}/dep-e2e.sh" "${cached}/dep-e2e.changelog" "${cached}/needs-dep-e2e.sh"
 
 # The changelog of a script this machine does not have: the one published
 printf '20260101.0: e2e not cached\n' > "${site}/scripts/not-cached-e2e.changelog.txt"

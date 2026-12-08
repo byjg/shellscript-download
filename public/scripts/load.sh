@@ -320,18 +320,25 @@ github_latest_tag() {
 }
 # require_script <script> [command]: for a script that needs a tool another script of
 # the catalog installs. Runs 'load.sh <script>' unless <command> (the script name when
-# omitted) is already available. Everything goes to stderr, so it is safe to call
-# where the output of the script is being captured.
+# omitted) is already available, at the version <script> is pinned at, if it is.
+# Everything goes to stderr, so it is safe to call where the output of the script is
+# being captured.
 SHELLSCRIPT_LOADER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 SHELLSCRIPT_DEVELOPER_PATH="${DEVELOPER_PATH}"
 export SHELLSCRIPT_LOADER SHELLSCRIPT_DEVELOPER_PATH
 require_script() {
   local script="$1" cmd="${2:-$1}"
   command -v "$cmd" >/dev/null 2>&1 && return 0
+  local loader=("$SHELLSCRIPT_LOADER") pin
+  if [[ -n "$SHELLSCRIPT_DEVELOPER_PATH" ]]; then
+    loader+=(--developer "$SHELLSCRIPT_DEVELOPER_PATH")
+  else
+    # Run without @, a pinned script would follow the latest again (pin_of, script_path)
+    pin="$(cat "${SHELLSCRIPT_SYSTEM_HOME}/scripts/${script}.pin" "${SHELLSCRIPT_DOWNLOADS}/${script}.pin" 2>/dev/null | head -n 1)" || true
+    script="${script}${pin:+@${pin}}"
+  fi
   log "'${cmd}' is required: installing it with 'load.sh ${script}'" >&2
   if [[ "${DRY_RUN:-0}" == "1" ]]; then printf "[dry-run] load.sh %s\n" "$script" >&2; return 0; fi
-  local loader=("$SHELLSCRIPT_LOADER")
-  [[ -z "$SHELLSCRIPT_DEVELOPER_PATH" ]] || loader+=(--developer "$SHELLSCRIPT_DEVELOPER_PATH")
   "${loader[@]}" "$script" >&2 || { err "'load.sh ${script}' failed"; exit 1; }
   command -v "$cmd" >/dev/null 2>&1 || { err "'${cmd}' is still not available after 'load.sh ${script}'"; exit 1; }
 }
