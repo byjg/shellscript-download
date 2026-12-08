@@ -791,13 +791,16 @@ assert_missing "${loader_home}/.shellscript/loader/load.pin"
 rm -rf "${loader_home}/.shellscript/downloads"
 assert_exit 0 "${lh_loader} --dont-run jq"
 assert_exists "${loader_home}/.shellscript/downloads/jq.sh"
-# A loader installed before its folder: bin/load.sh a file, and its copy in downloads.
-# --update makes bin/load.sh the link, and the copy goes.
+# A loader installed before its folder: bin/load.sh a file, its copy in downloads, and no
+# folder. --update makes the folder and bin/load.sh the link, the copy goes, and nothing
+# says a file is missing.
 cp "${loader_home}/.shellscript/loader/load.sh" /tmp/e2e-file-load.sh
-rm -f "${loader_home}/.shellscript/bin/load.sh"
+rm -rf "${loader_home}/.shellscript/bin/load.sh" "${loader_home}/.shellscript/loader"
 cp /tmp/e2e-file-load.sh "${loader_home}/.shellscript/bin/load.sh"
 cp /tmp/e2e-file-load.sh "${loader_home}/.shellscript/downloads/load.sh"
-assert_exit 0 "${lh_loader} --update 2>/dev/null"
+assert_exit 0 "${lh_loader} --update"
+assert_no_output "cat '${LOG_FILE}'" "No such file"
+assert_output "grep '^load.sh ' '${LOG_FILE}'" "updated to 20260102.0"
 assert_output "readlink '${loader_home}/.shellscript/bin/load.sh'" "../loader/load.sh"
 assert_missing "${loader_home}/.shellscript/downloads/load.sh"
 
