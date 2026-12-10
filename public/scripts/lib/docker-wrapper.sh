@@ -147,12 +147,21 @@ docker_image_packages() {
   # installs nothing if a single name is unknown, so one missing package would
   # block all the others. The loop isolates each failure and reports it, and exits
   # 0 when at least one package installed, so what did succeed is still committed.
+  # On an image that follows Alpine edge (byjg/php), a package that is not in its
+  # repositories is tried once more from edge/testing, for that command only: a PHP
+  # version still new (php86-pecl-imagick) is packaged there first. Not on a stable
+  # release (node:<v>-alpine): packages built for edge do not belong there.
   # No -it here: apk add is non-interactive, and a TTY breaks piped/CI runs.
   if docker run --user root --name "$container" "$image" sh -c '
+      testing=https://dl-cdn.alpinelinux.org/alpine/edge/testing
       installed=0
       failed=""
       for pkg in "$@"; do
-        if apk add --no-cache "$pkg"; then
+        if apk add --no-cache "$pkg" 2>/dev/null; then
+          installed=$((installed + 1))
+        elif grep -q "/edge/" /etc/apk/repositories \
+            && apk add --no-cache --repository "$testing" "$pkg"; then
+          echo "Installed $pkg from edge/testing"
           installed=$((installed + 1))
         else
           failed="$failed $pkg"
