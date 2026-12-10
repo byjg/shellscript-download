@@ -16,4 +16,11 @@ extra_checks() {
 
 test_docker_wrapper php-docker php php 8.4 8.3 "PHP %s"
 
+# A saved php85- package becomes php86- on 8.6; php86-pecl-imagick is only in edge/testing
+step "php-docker: --add takes from edge/testing a package only it has"
+load php-docker -- 8.6 --add php85-pecl-imagick
+assert_log "Installed php86-pecl-imagick from edge/testing"
+assert_output "php8.6 -m" "imagick"
+load remove -- php-docker --purge
+
 finish
