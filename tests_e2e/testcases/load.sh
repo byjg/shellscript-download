@@ -223,6 +223,7 @@ assert_log "tag=jq-"
 # The tag and nothing else: what follows it would end up in the version
 assert_output "grep -Ec '^tag=jq-[0-9.]+\$' '$LOG_FILE'" "1"
 assert_log "no-release"
+assert_output "${LOADER} latest-probe 2>&1 >/dev/null" "Could not find the latest release of byjg/no-such-repository-e2e on GitHub"
 # An unknown token would make the API refuse: the lookup does not go through it
 assert_output "GITHUB_TOKEN=e2e-not-a-token ${LOADER} latest-probe 2>/dev/null" "tag=jq-"
 
@@ -305,6 +306,7 @@ assert_log "tag=jq-"
 # The tag and nothing else: what follows it would end up in the version
 assert_output "grep -Ec '^tag=jq-[0-9.]+\$' '$LOG_FILE'" "1"
 assert_log "no-release"
+assert_output "${LOADER} latest-probe 2>&1 >/dev/null" "Could not find the latest release of byjg/no-such-repository-e2e on GitHub"
 assert_output "${LOADER} token-fetch -- https://shellscript.download/list.json 2>/dev/null" "fetched"
 assert_output "GITHUB_TOKEN=e2e-not-a-token ${LOADER} token-fetch -- https://shellscript.download/list.json 2>/dev/null" "fetched"
 code=0

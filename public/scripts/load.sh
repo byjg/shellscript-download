@@ -284,10 +284,12 @@ download() {
   return "$status"
 }
 require_downloader() { command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || { err "Required command 'curl' or 'wget' not found"; exit 1; }; }
-# final_url <url>: where a URL leads after its redirects, without downloading it
+# final_url <url>: where a URL leads after its redirects, without downloading it. With
+# curl, an answer that may pass (a timeout, 429, 5xx) is asked again, 3 times in all, 2
+# seconds apart, as download does; a 404 is not.
 final_url() {
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSIL -o /dev/null -w '%{url_effective}\n' "$1"
+    curl -fsSIL --retry 2 --retry-delay 2 -o /dev/null -w '%{url_effective}\n' "$1"
   else
     # wget shows every answer of the chain, and the last one is where it ends: as a
     # Location header (GNU Wget, BusyBox), or as "HTTP response 200 [<url>]" (Wget2)
@@ -330,10 +332,14 @@ record_installed() {
 # github_latest_tag <owner/repo>: the tag of the latest release of a repository. Read from
 # where github.com/<owner>/<repo>/releases/latest redirects to, which costs no request of
 # the GitHub API and its hourly quota.
+# Says so on stderr when there is none, or GitHub does not answer.
 github_latest_tag() {
   local url
-  url="$(final_url "https://github.com/$1/releases/latest")" || return 1
-  [[ "$url" == */releases/tag/* ]] || return 1
+  url="$(final_url "https://github.com/$1/releases/latest")" || url=""
+  if [[ "$url" != */releases/tag/* ]]; then
+    err "Could not find the latest release of $1 on GitHub"
+    return 1
+  fi
   printf '%s\n' "${url##*/releases/tag/}"
 }
 # require_script <script> [command]: for a script that needs a tool another script of
