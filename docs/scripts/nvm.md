@@ -20,11 +20,18 @@ Installs NVM and writes a shell init snippet under $HOME/.shellscript/shellrc/nv
 
 Options:
   -h, --help    Show this help and exit
+  --auto-use    In an interactive shell, run "nvm use" on entering a folder whose
+                .nvmrc (in it or above it) asks for another Node, and go back to
+                the default Node on leaving it. When that version is not installed,
+                it shows the "nvm install" command and asks whether to run it.
+                Kept while the last install had it: install again without it to
+                turn it off. SHELLSCRIPT_AUTO_VERSION=0 turns it off for a shell.
   --dry-run     Print actions without executing them
   --manifest    Print installation manifest and exit
 
 Examples:
   load.sh nvm
+  load.sh nvm -- --auto-use
   load.sh nvm -- --dry-run
 ```
 

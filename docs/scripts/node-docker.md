@@ -17,7 +17,9 @@ load.sh node-docker
 node-docker.sh <node_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
 
 Installs Docker-backed wrappers for Node.js tools (node, npm, npx, yarn)
-under $HOME/.shellscript/bin using node:<version>-alpine Docker image.
+under $HOME/.shellscript/bin using node:<version>-alpine Docker image: node<version>
+and the others, and the shims node, npm, npx and yarn, which run the version of the
+current folder (see below). Any version there is an image of: 20, 22, 24, 26...
 
 Options:
   --add <packages>      Install additional Alpine packages (comma-separated list),
@@ -56,6 +58,16 @@ Options:
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- node-docker" uses.
+
+The version of the current folder:
+  node, npm, npx and yarn look for a .node-version or an .nvmrc (22, v22.11.0: its
+  major version; an alias such as lts/iron is left out) in the current folder, then in
+  each folder above it, and run that version. Without one, they run the default
+  version: the one of the last install (what 'load.sh --upgrade' installs again). When
+  the version is not installed, they say how to install it and, on a terminal, ask
+  whether to install it now: load.sh --keep-args node-docker -- <version>, which keeps
+  the default as it is. SHELLSCRIPT_AUTO_VERSION=0 turns the detection off.
+  node22, npm22... always run that version.
 
 Examples:
   load.sh node-docker -- 22

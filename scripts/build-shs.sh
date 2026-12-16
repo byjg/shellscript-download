@@ -99,8 +99,9 @@ older_count=0
 for source in "${scripts_dir}"/*.sh; do
   name="$(basename "$source" .sh)"
   deps=("$source")
-  lib="$(sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "$source")"
-  [[ -z "$lib" ]] || deps+=("${scripts_dir}/${lib}")
+  while read -r lib; do
+    [[ -z "$lib" ]] || deps+=("${scripts_dir}/${lib}")
+  done < <(sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "$source")
 
   history "${deps[@]}" >"$work/history"
   log="${dist}/scripts/${name}.changelog.txt"
@@ -119,7 +120,7 @@ for source in "${scripts_dir}"/*.sh; do
   cp "${dist}/scripts/${name}.shs" "${dist}/scripts/${name}@${ver}.shs"
   count=$((count + 1))
 
-  # The versions before, each as it was merged: the script, its lib then, the changelog
+  # The versions before, each as it was merged: the script, its libs then, the changelog
   # up to it
   line=1
   while read -r commit older _; do
@@ -129,8 +130,9 @@ for source in "${scripts_dir}"/*.sh; do
     rm -rf "${work}/old" && mkdir -p "${work}/old/lib"
     git show "${commit}:${scripts_dir}/${name}.sh" >"${work}/old/${name}.sh"
     [[ "$name" != "load" ]] || stamp_loader "${work}/old/load.sh" "$older"
-    old_lib="$(sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "${work}/old/${name}.sh")"
-    [[ -z "$old_lib" ]] || git show "${commit}:${scripts_dir}/${old_lib}" >"${work}/old/${old_lib}"
+    while read -r old_lib; do
+      [[ -z "$old_lib" ]] || git show "${commit}:${scripts_dir}/${old_lib}" >"${work}/old/${old_lib}"
+    done < <(sed -n 's|^SHARED_LIB=.*/\(lib/[a-z0-9-]*\.sh\)"$|\1|p' "${work}/old/${name}.sh")
     tail -n "+${line}" "$log" >"${work}/old/changelog"
     "${here}/pack-shs.sh" "${work}/old/${name}.sh" "$older" "${work}/old/changelog" >"${dist}/scripts/${name}@${older}.shs"
     older_count=$((older_count + 1))

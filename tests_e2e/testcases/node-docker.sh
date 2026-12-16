@@ -21,6 +21,6 @@ extra_checks() {
   assert_exit 0 "yarn --version"
 }
 
-test_docker_wrapper node-docker node node 22 20 "v%s."
+test_docker_wrapper node-docker node node 22 20 "v%s." .nvmrc 18
 
 finish

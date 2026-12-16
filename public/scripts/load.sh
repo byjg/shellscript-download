@@ -35,7 +35,7 @@ set -euo pipefail
 LOADER_VERSION="dev"
 # What a package (.shs) needs of the loader, its line '# shs-requires-loader: N': raised
 # only when a change of the loader is one a package written for it cannot do without.
-LOADER_API=1
+LOADER_API=2
 
 # Root installs for itself, in its own HOME. Never in the HOME of another user, as with
 # 'sudo -E': what it wrote there would belong to root, and that user could not change it.
@@ -65,7 +65,7 @@ echo >&2
 
 print_usage() {
   cat <<'USAGE'
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -81,6 +81,9 @@ Options:
                      and one that was given a version keeps it. With a script: only
                      that one. A script that has nothing newer to install skips it
   --dont-run         Do not execute the script after ensuring it is downloaded
+  --keep-args        Do not keep the arguments of this run as the ones --upgrade installs
+                     again: the ones of the install before stay. For an install on the
+                     side, such as a version a project asks for (php, node, java)
   --list             List all available scripts from shellscript.download, with the
                      version of the ones installed on this machine
   --installed        List only the scripts installed on this machine, and where: the
@@ -115,6 +118,7 @@ USAGE
 UPDATE=false
 UPDATE_SYSTEM=false
 DONT_RUN=false
+KEEP_ARGS=false
 LIST=false
 INSTALLED=false
 OUTDATED=false
@@ -139,6 +143,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --dont-run)
       DONT_RUN=true
+      shift
+      ;;
+    --keep-args)
+      KEEP_ARGS=true
       shift
       ;;
     --list)
@@ -1215,8 +1223,8 @@ status=0
 
 # Keep the arguments of an install that worked, for 'load.sh --upgrade' to install again
 # the same way. Not what only asks or tries (--help, --manifest, --dry-run), not 'remove',
-# and not a working copy run with --developer.
-if [[ "$status" == "0" && -z "${DEVELOPER_PATH}" && "${SCRIPT_NAME}" != "remove" ]]; then
+# not a working copy run with --developer, and not with --keep-args.
+if [[ "$status" == "0" && -z "${DEVELOPER_PATH}" && "${SCRIPT_NAME}" != "remove" && "$KEEP_ARGS" != true ]]; then
   keep=yes
   for argument in ${ARGS[@]+"${ARGS[@]}"}; do
     case "$argument" in -h|--help|--manifest|--dry-run) keep="" ;; esac

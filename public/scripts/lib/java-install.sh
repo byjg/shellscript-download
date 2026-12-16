@@ -11,7 +11,7 @@
 # defines
 #   java_download_url  prints the archive URL for JAVA_VERSION and JAVA_ARCH (x64 or
 #                      aarch64), or nothing when there is none
-# and calls: java_install "$@"
+# and calls: java_install "$@", after it sourced lib/version-shim.sh too
 
 java_print_manifest() {
   local version="/$1"
@@ -44,7 +44,7 @@ java_install() {
   # Parse flags
   DRY_RUN=0
   JAVA_VERSION="${JAVA_DEFAULT_VERSION:-21}"
-  local manifest_mode=0 manifest_version="all" yes=0 force=0
+  local manifest_mode=0 manifest_version="all" yes=0 force=0 keep_default=0
 
   while [[ ${1-} ]]; do
     case "$1" in
@@ -53,6 +53,7 @@ java_install() {
       --dry-run) DRY_RUN=1 ;;
       -y|--yes) yes=1 ;;
       --force) force=1 ;;
+      --keep-default) keep_default=1 ;;
       --version)
         shift || { err "--version requires a value"; exit 2; }
         JAVA_VERSION="$1"
@@ -157,11 +158,20 @@ java_install() {
     fi
   fi
 
-  # Make it the active Java. java/current is one link shared by every vendor, and
-  # relative, so it holds whatever the home directory is called.
-  log "Pointing ${current_link} at ${JAVA_LABEL} ${JAVA_VERSION}"
-  run "mkdir -p \"$(dirname "${current_link}")\""
-  run "ln -sfn \"../${name}/${JAVA_VERSION}\" \"${current_link}\""
+  # Make it the active Java (not with --keep-default, when there is one). java/current is
+  # one link shared by every vendor, and relative, so it holds whatever the home
+  # directory is called.
+  if [[ "$keep_default" == "1" && -e "${current_link}" ]]; then
+    log "Keeping ${current_link} as it is (--keep-default)"
+  else
+    log "Pointing ${current_link} at ${JAVA_LABEL} ${JAVA_VERSION}"
+    run "mkdir -p \"$(dirname "${current_link}")\""
+    run "ln -sfn \"../${name}/${JAVA_VERSION}\" \"${current_link}\""
+  fi
+
+  # The shims java, javac..., which run the Java of the current folder (.java-version)
+  log "Writing the shims to ${SHELLSCRIPT_HOME}/java/shims"
+  [[ "$DRY_RUN" == "1" ]] || java_write_shims
 
   # Write shell init snippet. It names the link, never a version, so switching
   # reaches the shells that are already open.
@@ -171,9 +181,11 @@ java_install() {
     cat >"${shellrc_file}" <<'WRAP'
 export JAVA_HOME="$HOME/.shellscript/java/current"
 export JDK_HOME="$HOME/.shellscript/java/current"
-export PATH="$HOME/.shellscript/java/current/bin:$PATH"
+# The shims first: they run the Java of the current folder (.java-version)
+export PATH="$HOME/.shellscript/java/shims:$HOME/.shellscript/java/current/bin:$PATH"
 
-# java-use <vendor> <version>: use another installed Java in this shell only
+# java-use <vendor> <version>: use another installed Java in this shell only, whatever
+# the folder asks for
 java-use() {
   local home="$HOME/.shellscript/java-${1-}/${2-}"
   if [ $# -ne 2 ] || [ ! -x "$home/bin/java" ]; then
@@ -198,4 +210,60 @@ WRAP
 
   log "Done. ${JAVA_LABEL} ${JAVA_VERSION} installed to ${install_dir} and set as the active Java"
   log "Source ${shellrc_file} from your shell rc for JAVA_HOME environment variable"
+}
+
+# --- The shims: java, javac... (lib/version-shim.sh) ------------------------------
+# Each runs that command of the Java of the major version .java-version names (17, 1.8,
+# temurin-17.0.2), of the vendor of java/current first; or else of java/current. The
+# commands of every installed JDK have one, in java/shims, ahead of java/current/bin on
+# the PATH. java-use puts its Java ahead of them.
+
+# vs_version <text>: the major version: 17.0.2 -> 17, 1.8 -> 8, temurin-17 -> 17
+vs_version() {
+  local version="${1##*[!0-9.]}"
+  [[ "$version" != 1.* ]] || version="${version#1.}"
+  printf '%s\n' "${version%%.*}"
+}
+
+# vs_java_vendor: the vendor of java/current (java-temurin), or java-temurin
+vs_java_vendor() {
+  local current
+  current="$(readlink "$VS_HOME/java/current" 2>/dev/null || true)"
+  current="${current#../}"
+  current="${current%%/*}"
+  printf '%s\n' "${current:-java-temurin}"
+}
+
+# vs_exe <cmd> <major>: <cmd> of an installed Java of that version
+vs_exe() {
+  local dir
+  for dir in "$VS_HOME/$(vs_java_vendor)" "$VS_HOME"/java-*; do
+    [[ -x "$dir/$2/bin/$1" ]] || continue
+    printf '%s\n' "$dir/$2/bin/$1"
+    return 0
+  done
+  return 1
+}
+
+# vs_default_exe <cmd>: <cmd> of java/current
+vs_default_exe() {
+  [[ -x "$VS_HOME/java/current/bin/$1" ]] || return 1
+  printf '%s\n' "$VS_HOME/java/current/bin/$1"
+}
+
+# vs_install_args <major>: load.sh java-temurin -- --version 17 --keep-default
+vs_install_args() { printf '%s\n' "$(vs_java_vendor)" -- --version "$1" --keep-default; }
+
+# java_write_shims: the shim, java/shims/.shim, and a link to it for each command of the
+# installed JDKs
+# shellcheck disable=SC2034  # the VS_* variables: the shim has them (version_shim_write)
+java_write_shims() {
+  local shims="${SHELLSCRIPT_HOME:?}/java/shims" file
+  VS_LABEL="Java" VS_FILES=".java-version" VS_BIN="${SHELLSCRIPT_HOME}/bin"
+  VS_HOME="$SHELLSCRIPT_HOME" VS_HOME_VARS="JAVA_HOME JDK_HOME"
+  mkdir -p "$shims"
+  version_shim_write "${shims}/.shim"
+  for file in "${SHELLSCRIPT_HOME}"/java-*/*/bin/*; do
+    if [[ -x "$file" && ! -e "${shims}/${file##*/}" ]]; then ln -s .shim "${shims}/${file##*/}"; fi
+  done
 }

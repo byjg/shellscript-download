@@ -17,7 +17,8 @@ load.sh php-docker
 php-docker.sh <php_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
 
 Installs Docker-backed wrappers for php and composer under $HOME/.shellscript/bin
-using the byjg/php:<version>-cli image.
+using the byjg/php:<version>-cli image: php<version> and composer<version>, and the
+shims php and composer, which run the version of the current folder (see below).
 
 Options:
   --add <packages>      Install additional Alpine packages (comma-separated list).
@@ -59,6 +60,15 @@ Options:
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- php-docker" uses.
+
+The version of the current folder:
+  php and composer look for a .php-version (8.3) in the current folder, then in each
+  folder above it, and run that version. Without one, they run the default version:
+  the one of the last install (what 'load.sh --upgrade' installs again). When the
+  version is not installed, they say how to install it and, on a terminal, ask whether
+  to install it now: load.sh --keep-args php-docker -- <version>, which keeps the
+  default as it is. SHELLSCRIPT_AUTO_VERSION=0 turns the detection off.
+  php8.3 and composer8.3 always run that version.
 
 Notes:
   The wrappers mount only the current directory (and the --volume paths), so php and

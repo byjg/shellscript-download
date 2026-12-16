@@ -4,8 +4,9 @@
 #
 # What is shared: the --add/--volume/--env/--postinstall/--no-postinstall/--skip
 # options, the files they are saved to, the steps that apply them to the image,
-# the code the wrappers run to mount the volumes and forward the environment, and
-# the manifest "load.sh remove" uses.
+# the code the wrappers run to mount the volumes and forward the environment, the
+# manifest "load.sh remove" uses, and what the shims (php, node...) need of the tool
+# (lib/version-shim.sh).
 
 DOCKER_PACKAGES=""
 DOCKER_VOLUMES=""
@@ -331,4 +332,44 @@ while IFS='=' read -r -d '' name value; do
 done < <(env -0)
 FILTER
   printf '%s\n' "${filter//__ENV_CONF__/$1}"
+}
+
+# --- The shims: php, composer, node, npm... (lib/version-shim.sh) -------------------
+# Each runs <cmd><version> of $VS_BIN. The default version is the one of the arguments
+# the loader keeps for 'load.sh --upgrade' ($VS_ARGS: the last install), or else the
+# newest installed. VS_PARTS: how much of a version names one (8.3: 2, Node 22: 1).
+
+# vs_version <text>: 8.3.12 -> 8.3 (PHP), 22.11.0 -> 22 (Node)
+vs_version() { cut -d. -f"1-${VS_PARTS}" <<<"$1"; }
+
+# vs_exe <cmd> <version>: $VS_BIN/<cmd><version>, when it is there
+vs_exe() {
+  [[ -x "$VS_BIN/$1$2" ]] || return 1
+  printf '%s\n' "$VS_BIN/$1$2"
+}
+
+# vs_default_exe <cmd>: <cmd> of the version of the last install, or of the newest one
+vs_default_exe() {
+  local version
+  version="$(grep -m 1 -E '^[0-9]+(\.[0-9]+)*$' "$VS_ARGS" 2>/dev/null || true)"
+  if [[ -n "$version" ]] && vs_exe "$1" "$version"; then return 0; fi
+  version="$(cd "$VS_BIN" && for f in "$1"[0-9]*; do echo "${f#"$1"}"; done |
+    grep -E '^[0-9]+(\.[0-9]+)*$' | sort -t. -k1,1nr -k2,2nr | head -n 1 || true)"
+  [[ -n "$version" ]] && vs_exe "$1" "$version"
+}
+
+# vs_install_args <version>: load.sh php-docker -- 8.3
+vs_install_args() { printf '%s\n' "$VS_SCRIPT" -- "$1"; }
+
+# docker_write_shims <script> <label> <parts> <files> <cmd>...: the shims <cmd> in the
+# bin folder, in place of the links to one version an older install made
+# shellcheck disable=SC2034  # the VS_* variables: the shim has them (version_shim_write)
+docker_write_shims() {
+  local base="${SHELLSCRIPT_HOME:?}" cmd
+  local -a files=()
+  VS_SCRIPT="$1" VS_LABEL="$2" VS_PARTS="$3" VS_FILES="$4"
+  VS_BIN="${base}/bin" VS_ARGS="${base}/downloads/$1.args" VS_HOME_VARS=""
+  shift 4
+  for cmd in "$@"; do files+=("${VS_BIN}/${cmd}"); done
+  version_shim_write "${files[@]}"
 }

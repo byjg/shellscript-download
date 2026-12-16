@@ -10,6 +10,36 @@ wrappers that run inside a Docker container, so nothing but Docker is installed 
 The full option list is in [php-docker](scripts/php-docker.md) and
 [node-docker](scripts/node-docker.md).
 
+## The version of the current folder
+
+`php`, `composer`, `node`, `npm`, `npx` and `yarn` run the version a file of the project names.
+They look for it in the current folder, then in each folder above it:
+
+| Tool | File | Example |
+|------|------|---------|
+| PHP  | `.php-version` | `8.3` (`8.3.12` is 8.3) |
+| Node | `.node-version`, then `.nvmrc` | `22` (`v22.11.0` is 22; an alias such as `lts/iron` is left out) |
+
+Without one, or with `SHELLSCRIPT_AUTO_VERSION=0`, they run the default version: the one of the
+last install, which is also what `load.sh --upgrade` installs again. `php8.3`, `node22`... always
+run that version.
+
+When the version is not installed, the command says how to install it. In a terminal it asks
+whether to install it now, then runs:
+
+```text
+PHP: /home/user/app/.php-version asks for 8.4, which is not installed.
+Install it with: load.sh --keep-args php-docker -- 8.4
+Install PHP 8.4 now? [y/N]
+```
+
+`--keep-args` keeps the arguments of the install before as the ones `--upgrade` uses: the default
+stays what it was. Without a terminal (CI, scripts) it only says so, and fails.
+
+The Java installers (`java-temurin`, `java-corretto`, `java-oracle`) do the same for `java`,
+`javac` and the other JDK commands, from a `.java-version` (`17`, `1.8`, `temurin-17.0.2`: its major
+version). Their default is the active Java (`java/current`), and `java-use` still wins in its shell.
+
 ## Packages and volumes
 
 `php-docker` builds a local `byjg/php:<version>-cli-load` image and remembers how to rebuild it:

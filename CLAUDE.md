@@ -50,6 +50,7 @@ Each script defines only its own `print_usage() { cat <<'USAGE' ... USAGE }` (an
 - A script that needs such a file names it in a line that starts with
   `SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/<file>.sh"`. The build pastes the
   file into the package of the script (`scripts/build-shs.sh`), which is what `load.sh` downloads.
+  A script may use several: one `SHARED_LIB` line, check and `source` for each (see `php-docker.sh`).
   The script only stops when the file is not there (an older loader). See `jq.sh` and CONTRIBUTING.
 - Everything published is signed by the deploy job (`scripts/sign-dist.sh`), never in the
   repository: a file that is not under `public/scripts/` or `public/install/` is not signed.

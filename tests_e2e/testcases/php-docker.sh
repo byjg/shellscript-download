@@ -14,7 +14,7 @@ extra_checks() {
   assert_output "composer --version" "Composer version"
 }
 
-test_docker_wrapper php-docker php php 8.4 8.3 "PHP %s"
+test_docker_wrapper php-docker php php 8.4 8.3 "PHP %s" .php-version 8.2
 
 # A saved php85- package becomes php86- on 8.6; php86-pecl-imagick is only in edge/testing
 step "php-docker: --add takes from edge/testing a package only it has"
