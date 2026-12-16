@@ -60,8 +60,9 @@ load.sh php-docker -- --help
 - The cached copy is used on the next runs. `load.sh --update <script>` downloads it again.
 - A script that changes the system (Docker, Podman, QEMU, ...) is kept once for every user of
   the machine, owned by root, in `/var/lib/shellscript/scripts`: downloading it asks for sudo.
-- `load.sh --update` updates the loader and the scripts in your space, and never asks for
-  sudo: a script shared on the system that has a newer version is skipped, and says so.
+- `load.sh --update` updates the loader, the blocks in your shell rc file (below) and the
+  scripts in your space, and never asks for sudo: a script shared on the system that has a
+  newer version is skipped, and says so.
   `load.sh --update-system` updates those too, asking for sudo only for what changed; one you
   downloaded before moves there with it. Run both as yourself, not with sudo.
   `load.sh --outdated` lists what `--update` would download, and downloads nothing.
@@ -77,7 +78,7 @@ load.sh php-docker -- --help
   stops early for shells that are not interactive, as the `.bashrc` of Ubuntu and Debian does,
   the `PATH` block goes above that line, so that `ssh host <command>` finds the commands; the
   rest of `shellrc` (ssh-agent, nvm...) stays for interactive shells. Running the installer
-  again writes both blocks in their place.
+  again, or `load.sh --update`, writes both blocks in their place.
 - Run it as yourself: a script calls `sudo` for what it changes on the system. Root may run it
   too, and installs for itself, in `/root/.shellscript`. With `sudo`, name the loader by its path
   (`sudo ~/.shellscript/bin/load.sh <script>`), as sudo does not use your `PATH`; it says that it

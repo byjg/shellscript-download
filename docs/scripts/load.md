@@ -15,7 +15,8 @@ load.sh --changelog <script>
 load.sh --version
 
 Options:
-  --update           Update the loader and the local cached copies of the scripts.
+  --update           Update the loader, the shell init (the blocks in your rc file) and
+                     the local cached copies of the scripts.
                      With a script: update only that script, then run it. Never calls
                      sudo: a script shared on the system that has a newer version is
                      skipped, and says so

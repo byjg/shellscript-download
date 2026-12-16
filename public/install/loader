@@ -25,10 +25,15 @@ download() {
 }
 
 DEVELOPER=0
+# --shell-init: only 00-setup.sh and the blocks of the rc file, then stop, with
+# "updated" or "up to date" on the last line: what 'load.sh --update' runs, which updates
+# the loader itself (and keeps a pinned one)
+SHELL_INIT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --developer) DEVELOPER=1 ;;
+    --shell-init) SHELL_INIT=1 ;;
     *) echo "Error: Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -37,9 +42,10 @@ done
 # load.sh is used only when it is signed by the key of the ByJG
 # APT and RPM repositories. The key comes from packages.byjg.com (Cloudflare R2), not
 # from shellscript.download (Cloudflare Pages): whoever changes one cannot change the other.
-# Checked before anything is changed. Not with --developer, which downloads nothing.
+# Checked before anything is changed. Not with --developer or --shell-init, which download
+# nothing.
 KEYRING=""
-if [ "$DEVELOPER" != "1" ]; then
+if [ "$DEVELOPER" != "1" ] && [ "$SHELL_INIT" != "1" ]; then
   if ! command -v gpgv >/dev/null 2>&1; then
     echo "Error: gpgv is needed to check the signature of what is downloaded: install it (apt install gpgv, dnf install gnupg2, apk add gpgv)" >&2
     exit 3
@@ -187,11 +193,19 @@ LOADER_SHELLRC_BLOCK
   printf "%s\n" "$BLOCK_END"
 } > "$TMP_FILE.new"
 
-# Move into place
-echo "✓ $(basename $TARGET) updated!"
+# Move into place, only when it changes: a file that has the blocks is left as it is (a
+# link to a dotfiles repository stays a link)
 mkdir -p "$(dirname "$TARGET")"
-mv "$TMP_FILE.new" "$TARGET"
+if cmp -s "$TMP_FILE.new" "$TARGET"; then
+  rm -f "$TMP_FILE.new"
+  RC_STATE="up to date"
+else
+  mv "$TMP_FILE.new" "$TARGET"
+  RC_STATE="updated"
+fi
 rm -f "$TMP_FILE"
+echo "✓ $(basename "$TARGET") ${RC_STATE}"
+if [ "$SHELL_INIT" = "1" ]; then echo "$RC_STATE"; exit 0; fi
 
 # The loader is a package, load.shs: load.sh and its changelog, signed inside it. It is
 # kept in a folder of its own, and ~/.shellscript/bin/load.sh is a link to it.

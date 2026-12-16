@@ -21,7 +21,7 @@ Every file the loader downloads from the site. A package (`.shs`) is signed insi
 | `scripts/versions.txt`, the version of each script | the installer, `load.sh --update`, `load.sh --outdated` |
 | `scripts/completion.txt`, the options of each script | the installer, `load.sh --update` (the completion) |
 | `scripts/<script>.changelog.txt` | `load.sh --changelog`, for a script this machine does not have |
-| `install/loader`, the installer | you, when you check it by hand (below) |
+| `install/loader`, the installer | you, when you check it by hand (below); `load.sh --update` (the blocks of the shell rc file) |
 
 Loaders older than the packages download `scripts/<script>.sh`, `scripts/lib/<file>.sh`,
 `scripts/load.sh` and `install/load-completion.sh` instead, which stay published, signed, for

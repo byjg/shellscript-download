@@ -712,6 +712,8 @@ gpgv --keyring "${site}/byjg.gpg" --output - "${site}/scripts/pinned-e2e@2026010
   | sed '/^#==> CHANGELOG$/,$d' > "${update_home}/.shellscript/downloads/pinned-e2e.sh"
 cp "${SCRIPTS_DIR}/jq.sh" "${update_home}/.shellscript/downloads/jq.sh"
 cp "${SCRIPTS_DIR}/lib/binary-install.sh" "${update_home}/.shellscript/downloads/lib/"
+# The rc file of a loader installed before the loader-path block: one block, at the end
+printf 'alias e2e=true\n\n# >>> loader-shellrc >>>\necho e2e-old-block\n# <<< loader-shellrc <<<\n' > "${update_home}/.bashrc"
 outdated="HOME=${update_home} bash ${update_home}/.shellscript/bin/load.sh --outdated"
 # --outdated lists what --update downloads: version had, version published. It downloads
 # nothing, and only what is signed says what is published.
@@ -735,6 +737,13 @@ assert_output "grep -A1 '^pinned-e2e.sh ' /tmp/e2e-update.log" "    20260102.0: 
 assert_output "grep '^jq.sh ' /tmp/e2e-update.log" "updated to 20260101.0"
 assert_missing "${update_home}/.shellscript/downloads/lib"
 assert_missing /tmp/e2e-sudo-called
+# The shell init too, by the installer of the site: both blocks, in place of the old one
+assert_output "grep '^shell init ' /tmp/e2e-update.log" "updated"
+assert_output "sed -n 1p '${update_home}/.bashrc'" "alias e2e=true"
+assert_output "grep -c '^# >>> loader-path >>>\$' '${update_home}/.bashrc'" "1"
+assert_output "grep -c '^# >>> loader-shellrc >>>\$' '${update_home}/.bashrc'" "1"
+assert_no_output "cat '${update_home}/.bashrc'" "e2e-old-block"
+assert_exists "${update_home}/.shellscript/shellrc/00-setup.sh"
 # Again: what has the version published is not downloaded
 mv "${site}/scripts/pinned-e2e.shs" "${site}/scripts/pinned-e2e.shs.e2e-off"
 assert_exit 0 "HOME=${update_home} PATH=${nosudo}:\$PATH bash ${update_home}/.shellscript/bin/load.sh --update 2>/dev/null"
