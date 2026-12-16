@@ -71,12 +71,13 @@ load.sh php-docker -- --help
   [Signed downloads](docs/signatures.md).
 - The script is executed unless `--dont-run` is given, and `load.sh` exits with its status code.
 - Commands a script installs go to `$HOME/.shellscript/bin`, which the loader adds to your `PATH`.
-  The installer adds it in a block of your shell rc file (`~/.bashrc`, `~/.zshrc` or
-  `~/.profile`) that loads `$HOME/.shellscript/shellrc`. Where that file stops early for shells
-  that are not interactive, as the `.bashrc` of Ubuntu and Debian does, it also adds a small
-  block above that line that only puts `$HOME/.shellscript/bin` on the `PATH`, so that
-  `ssh host <command>` finds the commands; the rest of `shellrc` (ssh-agent, nvm...) stays for
-  interactive shells. Running the installer again writes both blocks in their place.
+  The installer writes two blocks in your shell rc file (`~/.bashrc`, `~/.zshrc` or
+  `~/.profile`): one that puts `$HOME/.shellscript/bin` on the `PATH`, and one at the end that
+  loads the other `.sh` files of `$HOME/.shellscript/shellrc`, ordered by name. Where that file
+  stops early for shells that are not interactive, as the `.bashrc` of Ubuntu and Debian does,
+  the `PATH` block goes above that line, so that `ssh host <command>` finds the commands; the
+  rest of `shellrc` (ssh-agent, nvm...) stays for interactive shells. Running the installer
+  again writes both blocks in their place.
 - Run it as yourself: a script calls `sudo` for what it changes on the system. Root may run it
   too, and installs for itself, in `/root/.shellscript`. With `sudo`, name the loader by its path
   (`sudo ~/.shellscript/bin/load.sh <script>`), as sudo does not use your `PATH`; it says that it
