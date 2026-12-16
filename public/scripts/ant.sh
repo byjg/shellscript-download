@@ -115,6 +115,11 @@ if [[ "$DRY_RUN" == "1" ]]; then
 else
   cat >"${BIN_DIR}/ant" <<WRAP
 #!/usr/bin/env bash
+# With JAVA_HOME left at the active Java, Ant runs the java on PATH: the shim, which
+# picks the Java of the project (java-temurin & co)
+if [[ "\${JAVA_HOME:-}" == "\$HOME/.shellscript/java/current" && -x "\$HOME/.shellscript/java/shims/java" ]]; then
+  unset JAVA_HOME JDK_HOME
+fi
 exec "${HOME}/.shellscript/ant/current/bin/ant" "\$@"
 WRAP
   chmod +x "${BIN_DIR}/ant"

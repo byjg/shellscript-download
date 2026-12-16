@@ -10,6 +10,38 @@ wrappers that run inside a Docker container, so nothing but Docker is installed 
 The full option list is in [php-docker](scripts/php-docker.md) and
 [node-docker](scripts/node-docker.md).
 
+## The version for the current folder
+
+The wrappers run the version the project asks for. They look in the current folder and in the
+folders above it, and the first file found decides:
+
+| Tool | Files, in order |
+|------|-----------------|
+| PHP  | `.php-version`, then `composer.json` (`config.platform.php`, then `require.php`) |
+| Node | `.node-version` or `.nvmrc`, then `package.json` (`engines.node`) |
+
+A constraint such as `^8.2`, `>=8.1 <8.4` or `^20 || ^22` runs the newest installed version that
+fits it. Outside a project, or with `SHELLSCRIPT_AUTO_VERSION=0`, the default runs: the last
+version installed without `--keep-default`.
+
+When no installed version fits, the wrapper prints the command that installs one. In a terminal it
+asks whether to run it, then runs the command you typed:
+
+```text
+PHP: /home/user/app/composer.json asks for ^8.2, and no installed version fits.
+Install it with: load.sh php-docker -- 8.6 --keep-default
+Install PHP 8.6 now? [y/N]
+```
+
+Without a terminal (CI, scripts) it only prints the command and exits with an error.
+`--keep-default` installs a version without making it the default.
+
+The Java installers (`java-temurin`, `java-corretto`, `java-oracle`) do the same for `java`,
+`javac` and the other JDK commands, from `.java-version`, `pom.xml` (`maven.compiler.release`,
+`maven.compiler.source` or `java.version`) and `build.gradle(.kts)` (toolchain or
+`sourceCompatibility`). `java-use` and a `JAVA_HOME` you set yourself still win. `load.sh nvm --
+--auto-use` adds the same kind of switch to nvm, from `.nvmrc`.
+
 ## Packages and volumes
 
 `php-docker` builds a local `byjg/php:<version>-cli-load` image and remembers how to rebuild it:

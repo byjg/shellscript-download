@@ -12,11 +12,18 @@ Installs NVM and writes a shell init snippet under $HOME/.shellscript/shellrc/nv
 
 Options:
   -h, --help    Show this help and exit
+  --auto-use    In an interactive shell, run "nvm use" on entering a folder whose
+                .nvmrc (in it or above it) asks for another Node, and go back to
+                the default Node on leaving it. When that version is not installed,
+                it shows the "nvm install" command and asks whether to run it.
+                Kept while the last install had it: install again without it to
+                turn it off. SHELLSCRIPT_AUTO_VERSION=0 turns it off for a shell.
   --dry-run     Print actions without executing them
   --manifest    Print installation manifest and exit
 
 Examples:
   load.sh nvm
+  load.sh nvm -- --auto-use
   load.sh nvm -- --dry-run
 USAGE
 }
@@ -31,11 +38,13 @@ MANIFEST
 
 # Parse flags
 DRY_RUN=0
+AUTO_USE=0
 while [[ ${1-} ]]; do
   case "$1" in
     -h|--help) print_usage; exit 0 ;;
     --manifest) print_manifest; exit 0 ;;
     --dry-run) DRY_RUN=1 ;;
+    --auto-use) AUTO_USE=1 ;;
     *) err "Unknown option: $1"; print_usage; exit 2 ;;
   esac
   shift || true
@@ -84,6 +93,54 @@ export NVM_SYMLINK_CURRENT=true
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 WRAP
+  if [[ "$AUTO_USE" == "1" ]]; then
+    cat >>"${DEST_FOLDER}/nvm-init.sh" <<'WRAP'
+
+# --auto-use: "nvm use" on entering a folder whose .nvmrc asks for another Node, and
+# the default Node again on leaving it. Interactive shells only (bash and zsh).
+_shellscript_nvm_auto() {
+  [ "${SHELLSCRIPT_AUTO_VERSION:-1}" != "0" ] || return 0
+  [ "$PWD" != "${_SHELLSCRIPT_NVM_PWD-}" ] || return 0
+  _SHELLSCRIPT_NVM_PWD="$PWD"
+  command -v nvm_find_nvmrc >/dev/null 2>&1 || return 0
+  local nvmrc wanted answer
+  nvmrc="$(nvm_find_nvmrc)"
+  if [ -z "$nvmrc" ]; then
+    if [ -n "${_SHELLSCRIPT_NVM_RC-}" ]; then
+      _SHELLSCRIPT_NVM_RC=""
+      nvm use default --silent >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+  [ "$nvmrc" != "${_SHELLSCRIPT_NVM_RC-}" ] || return 0
+  _SHELLSCRIPT_NVM_RC="$nvmrc"
+  wanted="$(nvm version "$(sed -n '/[^[:space:]]/{p;q;}' "$nvmrc" | tr -d '[:space:]')" 2>/dev/null)"
+  if [ "$wanted" = "N/A" ]; then
+    echo "nvm: ${nvmrc} asks for a Node that is not installed." >&2
+    echo "Install it with: nvm install" >&2
+    printf 'Install it now? [y/N] ' >&2
+    read -r answer
+    case "$answer" in [yY]|[yY][eE][sS]) nvm install ;; esac
+    return 0
+  fi
+  [ "$wanted" = "$(nvm current)" ] || nvm use --silent
+}
+case $- in
+  *i*)
+    if [ -n "${ZSH_VERSION-}" ]; then
+      autoload -U add-zsh-hook
+      add-zsh-hook chpwd _shellscript_nvm_auto
+      _shellscript_nvm_auto
+    elif [ -n "${BASH_VERSION-}" ]; then
+      case ";${PROMPT_COMMAND-};" in
+        *";_shellscript_nvm_auto;"*) ;;
+        *) PROMPT_COMMAND="_shellscript_nvm_auto${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+      esac
+    fi
+    ;;
+esac
+WRAP
+  fi
 fi
 
 # The Node that NVM downloads needs libatomic, which a minimal system does not have. A

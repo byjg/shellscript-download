@@ -6,10 +6,12 @@ set -euo pipefail
 
 print_usage() {
   cat <<'USAGE'
-node-docker.sh <node_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
+node-docker.sh <node_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--keep-default] [--manifest]
 
 Installs Docker-backed wrappers for Node.js tools (node, npm, npx, yarn)
-under $HOME/.shellscript/bin using node:<version>-alpine Docker image.
+under $HOME/.shellscript/bin using node:<version>-alpine Docker image: node<version>
+and the others, and the shims node, npm, npx and yarn, which pick the version for the
+current folder (see below).
 
 Options:
   --add <packages>      Install additional Alpine packages (comma-separated list),
@@ -45,15 +47,32 @@ Options:
                         is saved (comma-separated list): "packages" (the Alpine
                         packages) and/or "postinstall" (the post-install script).
                         Example: --skip postinstall
+  --keep-default        Install this version without making it the default one,
+                        which node, npm, npx and yarn run outside a project. The
+                        shims pass it when they install a version a project asks for.
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- node-docker" uses.
+
+The version for the current folder:
+  node, npm, npx and yarn look in the current folder, then in each folder above it,
+  for the first of: .node-version or .nvmrc (20, v20.11.0; an alias such as lts/iron
+  is left out), or package.json, its engines.node (>=18, ^20 || ^22, 20.x). They run
+  the newest installed version that fits. Outside a project they run the default
+  one: the last version installed without --keep-default
+  ($HOME/.shellscript/node/default).
+  When no installed version fits, they say which one to install and, on a terminal,
+  ask whether to install it now. Without a terminal (cron, scripts), they only say
+  so, and fail.
+  SHELLSCRIPT_AUTO_VERSION=0 turns the detection off: the default version runs.
+  node22, npm22... always run that version.
 
 Examples:
   load.sh node-docker -- 22
   load.sh node-docker -- 20
   load.sh node-docker -- 22 --add python3,make,g++
   load.sh node-docker -- 22 --volume /home/user/projects
+  load.sh node-docker -- 20 --keep-default
   load.sh node-docker -- 22 --manifest
 
 USAGE
@@ -470,7 +489,7 @@ exec docker run "\${DOCKER_ARGS[@]}" "$NODE_IMAGE" "\$YARN_PATH" "\$@"
 WRAP
 chmod +x "${DEST_FOLDER}/yarn${NODE_VERSION}"
 
-ln -sf "${DEST_FOLDER}/node${NODE_VERSION}" "${DEST_FOLDER}/node"
-ln -sf "${DEST_FOLDER}/npm${NODE_VERSION}" "${DEST_FOLDER}/npm"
-ln -sf "${DEST_FOLDER}/npx${NODE_VERSION}" "${DEST_FOLDER}/npx"
-ln -sf "${DEST_FOLDER}/yarn${NODE_VERSION}" "${DEST_FOLDER}/yarn"
+# node, npm, npx and yarn: shims that run the version the project asks for, or the
+# default
+docker_default node "$NODE_VERSION"
+docker_write_shims node Node npm vd_node_project node-docker "18 20 22 24" node npm npx yarn

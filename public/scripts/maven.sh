@@ -114,6 +114,11 @@ run "mkdir -p \"${BIN_DIR}\""
 log "Creating mvn wrapper in ${BIN_DIR}"
 run "cat >\"${BIN_DIR}/mvn\" <<'WRAP'
 #!/usr/bin/env bash
+# With JAVA_HOME left at the active Java, Maven runs the java on PATH: the shim, which
+# picks the Java of the project (java-temurin & co)
+if [[ \"\${JAVA_HOME:-}\" == \"\$HOME/.shellscript/java/current\" && -x \"\$HOME/.shellscript/java/shims/java\" ]]; then
+  unset JAVA_HOME JDK_HOME
+fi
 exec \"${HOME}/.shellscript/maven/current/bin/mvn\" \"\$@\"
 WRAP"
 run "chmod +x \"${BIN_DIR}/mvn\""
@@ -122,6 +127,11 @@ run "chmod +x \"${BIN_DIR}/mvn\""
 log "Creating mvnDebug wrapper in ${BIN_DIR}"
 run "cat >\"${BIN_DIR}/mvnDebug\" <<'WRAP'
 #!/usr/bin/env bash
+# With JAVA_HOME left at the active Java, Maven runs the java on PATH: the shim, which
+# picks the Java of the project (java-temurin & co)
+if [[ \"\${JAVA_HOME:-}\" == \"\$HOME/.shellscript/java/current\" && -x \"\$HOME/.shellscript/java/shims/java\" ]]; then
+  unset JAVA_HOME JDK_HOME
+fi
 exec \"${HOME}/.shellscript/maven/current/bin/mvnDebug\" \"\$@\"
 WRAP"
 run "chmod +x \"${BIN_DIR}/mvnDebug\""
