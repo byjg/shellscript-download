@@ -9,6 +9,18 @@ assert_output "bash -ic 'command -v load.sh' 2>/dev/null" "$LOADER_PATH"
 assert_exists "${SHELLSCRIPT_HOME}/shellrc/00-setup.sh"
 assert_exists "${SHELLSCRIPT_HOME}/shellrc/01-load-completion.sh"
 
+step "load: the installer puts its block above the interactive guard of the rc file"
+# As the .bashrc of Ubuntu and Debian starts. Installed twice: one block, in its place.
+rc_home="$(mktemp -d)"
+printf '# If not running interactively, do nothing\ncase $- in\n    *i*) ;;\n      *) return;;\nesac\nalias e2e=true\n' > "${rc_home}/.bashrc"
+assert_exit 0 "HOME=${rc_home} SHELL=/bin/bash sh /repo/install/loader --developer"
+assert_exit 0 "HOME=${rc_home} SHELL=/bin/bash sh /repo/install/loader --developer"
+assert_output "grep -c '^# >>> loader-shellrc >>>\$' '${rc_home}/.bashrc'" "1"
+assert_output "sed -n 1p '${rc_home}/.bashrc'" "# >>> loader-shellrc >>>"
+assert_output "tail -n 1 '${rc_home}/.bashrc'" "alias e2e=true"
+# As sshd runs 'ssh host <command>': bash, not interactive, sources ~/.bashrc
+assert_output "env -i HOME=${rc_home} PATH=/usr/bin:/bin bash -c '. ~/.bashrc; echo \$PATH'" "${rc_home}/.shellscript/bin"
+
 step "load: shs is a shortcut for it, on the PATH of a new shell, with its completion"
 assert_output "readlink '${SHELLSCRIPT_HOME}/bin/shs'" "load.sh"
 assert_output "bash -ic 'command -v shs' 2>/dev/null" "${SHELLSCRIPT_HOME}/bin/shs"

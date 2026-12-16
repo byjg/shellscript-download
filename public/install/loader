@@ -114,24 +114,37 @@ BLOCK_END="# <<< loader-shellrc <<<"
 # Create a temp file safely
 TMP_FILE=$(mktemp "${TMPDIR:-/tmp}/loader-shellrc.XXXXXXXX")
 
-# Strip any existing managed block
+# Strip any existing managed block, wherever it is, and the empty line written after it
 # If the target does not exist yet, the awk will fail to open; ignore errors and proceed with empty input
 awk -v start="$BLOCK_START" -v end="$BLOCK_END" '
-  BEGIN{inblock=0}
+  BEGIN{inblock=0; after=0}
   $0 ~ "^"start"$" {inblock=1; next}
-  $0 ~ "^"end"$" {inblock=0; next}
+  $0 ~ "^"end"$" {inblock=0; after=1; next}
+  after==1 && $0=="" {after=0; next}
+  {after=0}
   inblock==0 {print}
 ' "$TARGET" 2>/dev/null > "$TMP_FILE" || true
 
-# Write back the cleaned content plus the new managed block
-{
-  # preserve existing content
-  if [ -s "$TMP_FILE" ]; then
-    cat "$TMP_FILE"
-    # ensure a trailing newline
-    case $(tail -c1 "$TMP_FILE" 2>/dev/null || printf '\n') in "") printf "\n" ;; esac
-  fi
+# The line where the block goes: above the interactive guard of the rc file, as the
+# .bashrc of Ubuntu and Debian has near its top, so that shells that are not interactive
+# (ssh host <command>, scripts that source it) load it too. Above the comments that lead
+# to the guard. Empty when there is no guard: the block goes at the end.
+#   case $- in *i*) ;; *) return;; esac      [[ $- != *i* ]] && return
+#   [ -z "$PS1" ] && return                  [[ -o interactive ]] || return
+#   if [ -z "$PS1" ]; then return; fi        (also on more lines)
+GUARD_LINE=$(awk '
+  { before = last; if ($0 !~ /^[[:space:]]*#/) last = NR }
+  /^[[:space:]]*case[[:space:]]+"?[$]-"?[[:space:]]+in([[:space:]]|$)/ ||
+      (/^[[:space:]]*(if|test|\[)/ && /[$]-|[$][{]-|PS1|-o[[:space:]]+interactive/) {
+    if ($0 ~ /(^|[^[:alnum:]_])return([^[:alnum:]_]|$)/) { print before + 1; exit }
+    if ($0 ~ /^[[:space:]]*(case|if)[[:space:]]/) guard = before + 1
+    next
+  }
+  guard && /(^|[^[:alnum:]_])return([^[:alnum:]_]|$)/ { print guard; exit }
+  guard && /^[[:space:]]*(esac|fi)([[:space:];]|$)/ { guard = 0 }
+' "$TMP_FILE")
 
+print_block() {
   printf "%s\n" "$BLOCK_START"
   cat <<'LOADER_SHELLRC_BLOCK'
 # Load files from ~/.shellscript/shellrc (managed by shellscript.download)
@@ -147,10 +160,32 @@ EOF
 fi
 LOADER_SHELLRC_BLOCK
   printf "%s\n" "$BLOCK_END"
-} > "$TMP_FILE.new"
+}
+
+# Write back the cleaned content with the new managed block
+if [ -n "$GUARD_LINE" ]; then
+  {
+    head -n "$((GUARD_LINE - 1))" "$TMP_FILE"
+    print_block
+    echo ""
+    tail -n "+$GUARD_LINE" "$TMP_FILE"
+  } > "$TMP_FILE.new"
+  PLACE="above its interactive guard"
+else
+  {
+    # preserve existing content
+    if [ -s "$TMP_FILE" ]; then
+      cat "$TMP_FILE"
+      # ensure a trailing newline ($(...) drops it: empty when the file ends with one)
+      [ -z "$(tail -c1 "$TMP_FILE")" ] || printf "\n"
+    fi
+    print_block
+  } > "$TMP_FILE.new"
+  PLACE="at its end"
+fi
 
 # Move into place
-echo "✓ $(basename $TARGET) updated!"
+echo "✓ $(basename $TARGET) updated! (the loader block is ${PLACE})"
 mkdir -p "$(dirname "$TARGET")"
 mv "$TMP_FILE.new" "$TARGET"
 rm -f "$TMP_FILE"
