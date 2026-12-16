@@ -66,7 +66,7 @@ load_fails() {
 assert_exit() {
   local code=0
   bash -c "$2" >"$LOG_FILE" 2>&1 || code=$?
-  if [[ "$code" == "$1" ]]; then pass "exit $1: $2"; else fail "$2: expected exit $1, got ${code}"; fi
+  if [[ "$code" == "$1" ]]; then pass "exit $1: $2"; else fail "$2: expected exit $1, got ${code}"; sed 's/^/        /' "$LOG_FILE"; fi
 }
 
 # assert_log "<text>": what the last load, load_fails or assert_exit printed has the text
@@ -120,15 +120,22 @@ on_image() { [[ "$(. /etc/os-release && echo "$ID")" == "$1" ]]; }
 skip() { printf '  skip  %s\n' "$*"; }
 
 # sys_install <package>: installs with the package manager of the image, as a user
-# would have done before running the script
+# would have done before running the script. When it fails, what the package manager
+# said is printed.
 sys_install() {
+  local code=0
   if command -v apt-get >/dev/null 2>&1; then
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$1" >"$LOG_FILE" 2>&1
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$1" >"$LOG_FILE" 2>&1 || code=$?
   elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y -q "$1" >"$LOG_FILE" 2>&1
+    sudo dnf install -y -q "$1" >"$LOG_FILE" 2>&1 || code=$?
   else
-    sudo apk add -q "$1" >"$LOG_FILE" 2>&1
+    sudo apk add -q "$1" >"$LOG_FILE" 2>&1 || code=$?
   fi
+  if [[ "$code" != 0 ]]; then
+    printf '  sys_install %s failed (exit %s):\n' "$1" "$code"
+    sed 's/^/        /' "$LOG_FILE"
+  fi
+  return "$code"
 }
 
 # sys_remove <package>: removes it with the package manager of the image, for a package
