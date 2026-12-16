@@ -114,34 +114,72 @@ BLOCK_END="# <<< loader-shellrc <<<"
 # Create a temp file safely
 TMP_FILE=$(mktemp "${TMPDIR:-/tmp}/loader-shellrc.XXXXXXXX")
 
-# Strip any existing managed block
+# Strip the managed blocks (loader-shellrc and loader-path), wherever they are, and the
+# empty line written after one
 # If the target does not exist yet, the awk will fail to open; ignore errors and proceed with empty input
-awk -v start="$BLOCK_START" -v end="$BLOCK_END" '
-  BEGIN{inblock=0}
-  $0 ~ "^"start"$" {inblock=1; next}
-  $0 ~ "^"end"$" {inblock=0; next}
+awk '
+  BEGIN{inblock=0; after=0}
+  /^# >>> loader-(shellrc|path) >>>$/ {inblock=1; next}
+  /^# <<< loader-(shellrc|path) <<<$/ {inblock=0; after=1; next}
+  after==1 && $0=="" {after=0; next}
+  {after=0}
   inblock==0 {print}
 ' "$TARGET" 2>/dev/null > "$TMP_FILE" || true
 
-# Write back the cleaned content plus the new managed block
+# The interactive guard of the rc file, as the .bashrc of Ubuntu and Debian has near its
+# top: the line where the loader-path block goes, above the comments that lead to the
+# guard. It puts ~/.shellscript/bin on the PATH of shells that are not interactive too
+# (ssh host <command>, scripts that source it). The rest of ~/.shellscript/shellrc
+# (ssh-agent, nvm, completion) stays in the loader-shellrc block at the end, for
+# interactive shells only. Empty when there is no guard: then the loader-path block goes
+# at the end, right before the loader-shellrc block.
+#   case $- in *i*) ;; *) return;; esac      [[ $- != *i* ]] && return
+#   [ -z "$PS1" ] && return                  [[ -o interactive ]] || return
+#   if [ -z "$PS1" ]; then return; fi        (also on more lines)
+GUARD_LINE=$(awk '
+  { before = last; if ($0 !~ /^[[:space:]]*#/) last = NR }
+  /^[[:space:]]*case[[:space:]]+"?[$]-"?[[:space:]]+in([[:space:]]|$)/ ||
+      (/^[[:space:]]*(if|test|\[)/ && /[$]-|[$][{]-|PS1|-o[[:space:]]+interactive/) {
+    if ($0 ~ /(^|[^[:alnum:]_])return([^[:alnum:]_]|$)/) { print before + 1; exit }
+    if ($0 ~ /^[[:space:]]*(case|if)[[:space:]]/) guard = before + 1
+    next
+  }
+  guard && /(^|[^[:alnum:]_])return([^[:alnum:]_]|$)/ { print guard; exit }
+  guard && /^[[:space:]]*(esac|fi)([[:space:];]|$)/ { guard = 0 }
+' "$TMP_FILE")
+
+# The loader-path block: 00-setup.sh, the PATH. The loader-shellrc block loads the rest.
+PATH_BLOCK=$(cat <<'LOADER_PATH_BLOCK'
+# >>> loader-path >>>
+# ~/.shellscript/bin on the PATH of every shell, interactive or not (managed by shellscript.download)
+if [ -r "$HOME/.shellscript/shellrc/00-setup.sh" ]; then . "$HOME/.shellscript/shellrc/00-setup.sh"; fi
+# <<< loader-path <<<
+LOADER_PATH_BLOCK
+)
+
+# Write back the cleaned content with the managed blocks
 {
-  # preserve existing content
-  if [ -s "$TMP_FILE" ]; then
+  if [ -n "$GUARD_LINE" ]; then
+    head -n "$((GUARD_LINE - 1))" "$TMP_FILE"
+    printf "%s\n\n" "$PATH_BLOCK"
+    tail -n "+$GUARD_LINE" "$TMP_FILE"
+  else
     cat "$TMP_FILE"
-    # ensure a trailing newline
-    case $(tail -c1 "$TMP_FILE" 2>/dev/null || printf '\n') in "") printf "\n" ;; esac
   fi
+  # ensure a trailing newline ($(...) drops it: empty when the file ends with one)
+  [ ! -s "$TMP_FILE" ] || [ -z "$(tail -c1 "$TMP_FILE")" ] || printf "\n"
+  [ -n "$GUARD_LINE" ] || printf "%s\n\n" "$PATH_BLOCK"
 
   printf "%s\n" "$BLOCK_START"
   cat <<'LOADER_SHELLRC_BLOCK'
 # Load files from ~/.shellscript/shellrc (managed by shellscript.download)
-# Only load .sh files, ordered by name
+# Only load its .sh files, ordered by name; 00-setup.sh is in the loader-path block
 if [ -d "$HOME/.shellscript/shellrc" ]; then
   # Read list via here-doc to avoid a pipeline subshell; ensure deterministic sort order
   while IFS= read -r __loader_file; do
     [ -r "$__loader_file" ] && . "$__loader_file"
   done <<EOF
-$(find "$HOME/.shellscript/shellrc" -type f -name '*.sh' -print 2>/dev/null | LC_ALL=C sort)
+$(find "$HOME/.shellscript/shellrc" -maxdepth 1 -type f -name '*.sh' ! -name 00-setup.sh -print 2>/dev/null | LC_ALL=C sort)
 EOF
   unset __loader_file
 fi
