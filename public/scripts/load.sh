@@ -70,7 +70,8 @@ load.sh --changelog <script>
 load.sh --version
 
 Options:
-  --update           Update the loader and the local cached copies of the scripts.
+  --update           Update the loader, the shell init (the blocks in your rc file) and
+                     the local cached copies of the scripts.
                      With a script: update only that script, then run it. Never calls
                      sudo: a script shared on the system that has a newer version is
                      skipped, and says so
@@ -944,6 +945,19 @@ update_all() {
     fi
   done 3< <(echo load; script_names)
   rm -rf "$versions"
+
+  # The shell init: 00-setup.sh and the blocks of the rc file, written by the installer
+  # as when the loader was installed. Only that part of it: the loader is updated above.
+  local installer output
+  installer="$(mktemp -d)"
+  if download_signed "https://shellscript.download/install/loader" "${installer}/loader" 2>/dev/null \
+      && output="$(sh "${installer}/loader" --shell-init 2>/dev/null)"; then
+    # Its last line: updated, or up to date
+    printf "$format" "shell init" "${output##*$'\n'}"
+  else
+    printf "$format" "shell init" "could not be written, kept as it is"
+  fi
+  rm -rf "$installer"
 
   # The completion, written by the loader it completes, now the latest
   before="$(cksum < "${home}/shellrc/01-load-completion.sh" 2>/dev/null || true)"
