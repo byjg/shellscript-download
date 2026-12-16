@@ -370,20 +370,19 @@ test_java_vendor() {
   assert_output ". '${shellrc}'; java-use ${vendor} ${default}; java -version" "version \"${default}."
   assert_output "${java} -version" "version \"${other}."
 
-  step "${name}: a project file picks the Java, in its folder and below it"
+  step "${name}: .java-version picks the Java, in its folder and below it"
   local asks="/tmp/e2e-java-asks"
   mkdir -p "${asks}/src"
-  printf '<project>\n  <properties>\n    <maven.compiler.release>%s</maven.compiler.release>\n  </properties>\n</project>\n' \
-    "$default" > "${asks}/pom.xml"
-  assert_output "unset JAVA_HOME; . '${shellrc}'; cd ${asks}/src && java -version" "version \"${default}."
-  assert_output "unset JAVA_HOME; . '${shellrc}'; cd /tmp && java -version" "version \"${other}."
-  assert_output "unset JAVA_HOME; . '${shellrc}'; cd ${asks} && SHELLSCRIPT_AUTO_VERSION=0 java -version" "version \"${other}."
-  assert_output "unset JAVA_HOME; . '${shellrc}'; cd ${asks} && java-use ${vendor} ${other}; java -version" "version \"${other}."
+  echo "$default" > "${asks}/.java-version"
+  assert_output ". '${shellrc}'; cd ${asks}/src && java -version" "version \"${default}."
+  assert_output ". '${shellrc}'; cd /tmp && java -version" "version \"${other}."
+  assert_output ". '${shellrc}'; cd ${asks} && SHELLSCRIPT_AUTO_VERSION=0 java -version" "version \"${other}."
+  assert_output ". '${shellrc}'; cd ${asks} && java-use ${vendor} ${other}; java -version" "version \"${other}."
 
   step "${name}: a Java that is not installed shows the command, and asks only in a terminal"
   echo 17 > "${asks}/.java-version"
-  assert_exit 1 "unset JAVA_HOME; . '${shellrc}'; cd ${asks} && java -version </dev/null"
-  assert_log "load.sh ${name} -- --version 17 --keep-default"
+  assert_exit 1 ". '${shellrc}'; cd ${asks} && java -version </dev/null"
+  assert_log "load.sh --keep-args java-${vendor} -- --version 17 --keep-default"
   rm -rf "${asks:?}"
 
   step "${name}: --keep-default installs a Java and keeps the active one"
@@ -465,11 +464,11 @@ test_java_build_tool() {
 # that runs a shell command inside the container of the wrapper. It may define
 # extra_checks, which runs after the first install, and container_path <path>, which
 # prints where a folder of the host is inside the container when it is not the same path.
-# It may define project_asks <folder> <version>, which writes in <folder> the project
-# file that asks for that version (composer.json, package.json), and <missing>, a version
-# the script can install that the test does not install.
+# <version file> (.php-version) and <missing>, a version the test does not install, test
+# the shims: the version of the current folder.
 test_docker_wrapper() {
-  local script="$1" tool="$2" cmd="$3" version="$4" older="$5" version_text="$6" missing="${7:-}"
+  local script="$1" tool="$2" cmd="$3" version="$4" older="$5" version_text="$6"
+  local version_file="$7" missing="$8"
   local tool_home="${SHELLSCRIPT_HOME}/${tool}" shellrc="${SHELLSCRIPT_HOME}/shellrc/${tool}-init.sh"
   local project="/tmp/e2e-project" extra="${HOME}/e2e-extra" postinstall="/tmp/e2e-postinstall.sh"
   local user bin extra_inside
@@ -512,27 +511,24 @@ test_docker_wrapper() {
   assert_output "${cmd}${older} --version" "$text_older"
   assert_output "${cmd}${version} --version" "$text_version"
 
-  if declare -F project_asks >/dev/null; then
-    local asks="/tmp/e2e-asks"
-    mkdir -p "${asks}/sub"
+  local asks="/tmp/e2e-asks"
+  mkdir -p "${asks}/sub"
+  step "${script}: ${version_file} picks the version, in its folder and below it"
+  echo "$version" > "${asks}/${version_file}"
+  assert_output "cd ${asks}/sub && ${cmd} --version" "$text_version"
+  assert_output "cd ${project} && ${cmd} --version" "$text_older"
+  assert_output "cd ${asks} && SHELLSCRIPT_AUTO_VERSION=0 ${cmd} --version" "$text_older"
 
-    step "${script}: a project file picks the version, in its folder and below it"
-    project_asks "$asks" "$version"
-    assert_output "cd ${asks}/sub && ${cmd} --version" "$text_version"
-    assert_output "cd ${project} && ${cmd} --version" "$text_older"
-    assert_output "cd ${asks} && SHELLSCRIPT_AUTO_VERSION=0 ${cmd} --version" "$text_older"
+  step "${script}: a version that is not installed shows the command, and asks only in a terminal"
+  echo "$missing" > "${asks}/${version_file}"
+  assert_exit 1 "cd ${asks} && ${cmd} --version </dev/null"
+  assert_log "Install it with: load.sh --keep-args ${script} -- ${missing}"
+  rm -rf "${asks:?}"
 
-    step "${script}: a version that is not installed shows the command, and asks only in a terminal"
-    project_asks "$asks" "$missing"
-    assert_exit 1 "cd ${asks} && ${cmd} --version </dev/null"
-    assert_log "Install it with: load.sh ${script} -- ${missing} --keep-default"
-    rm -rf "${asks:?}"
-
-    step "${script}: --keep-default installs a version and keeps the default"
-    load "$script" -- "$version" --keep-default
-    assert_output "${cmd} --version" "$text_older"
-    assert_output "${cmd}${version} --version" "$text_version"
-  fi
+  step "${script}: load.sh --keep-args installs a version and keeps the default"
+  load --keep-args "$script" -- "$version"
+  assert_output "${cmd} --version" "$text_older"
+  assert_output "head -n 1 ${HOME}/.shellscript/downloads/${script}.args" "$older"
 
   step "${script}: --add installs a package in the image, and keeps it for the next installs"
   assert_exit 127 "$(in_container "$cmd" 'jq --version')"

@@ -10,37 +10,35 @@ wrappers that run inside a Docker container, so nothing but Docker is installed 
 The full option list is in [php-docker](scripts/php-docker.md) and
 [node-docker](scripts/node-docker.md).
 
-## The version for the current folder
+## The version of the current folder
 
-The wrappers run the version the project asks for. They look in the current folder and in the
-folders above it, and the first file found decides:
+`php`, `composer`, `node`, `npm`, `npx` and `yarn` run the version a file of the project names.
+They look for it in the current folder, then in each folder above it:
 
-| Tool | Files, in order |
-|------|-----------------|
-| PHP  | `.php-version`, then `composer.json` (`config.platform.php`, then `require.php`) |
-| Node | `.node-version` or `.nvmrc`, then `package.json` (`engines.node`) |
+| Tool | File | Example |
+|------|------|---------|
+| PHP  | `.php-version` | `8.3` (`8.3.12` is 8.3) |
+| Node | `.node-version`, then `.nvmrc` | `22` (`v22.11.0` is 22; an alias such as `lts/iron` is left out) |
 
-A constraint such as `^8.2`, `>=8.1 <8.4` or `^20 || ^22` runs the newest installed version that
-fits it. Outside a project, or with `SHELLSCRIPT_AUTO_VERSION=0`, the default runs: the last
-version installed without `--keep-default`.
+Without one, or with `SHELLSCRIPT_AUTO_VERSION=0`, they run the default version: the one of the
+last install, which is also what `load.sh --upgrade` installs again. `php8.3`, `node22`... always
+run that version.
 
-When no installed version fits, the wrapper prints the command that installs one. In a terminal it
-asks whether to run it, then runs the command you typed:
+When the version is not installed, the command says how to install it. In a terminal it asks
+whether to install it now, then runs:
 
 ```text
-PHP: /home/user/app/composer.json asks for ^8.2, and no installed version fits.
-Install it with: load.sh php-docker -- 8.6 --keep-default
-Install PHP 8.6 now? [y/N]
+PHP: /home/user/app/.php-version asks for 8.4, which is not installed.
+Install it with: load.sh --keep-args php-docker -- 8.4
+Install PHP 8.4 now? [y/N]
 ```
 
-Without a terminal (CI, scripts) it only prints the command and exits with an error.
-`--keep-default` installs a version without making it the default.
+`--keep-args` keeps the arguments of the install before as the ones `--upgrade` uses: the default
+stays what it was. Without a terminal (CI, scripts) it only says so, and fails.
 
 The Java installers (`java-temurin`, `java-corretto`, `java-oracle`) do the same for `java`,
-`javac` and the other JDK commands, from `.java-version`, `pom.xml` (`maven.compiler.release`,
-`maven.compiler.source` or `java.version`) and `build.gradle(.kts)` (toolchain or
-`sourceCompatibility`). `java-use` and a `JAVA_HOME` you set yourself still win. `load.sh nvm --
---auto-use` adds the same kind of switch to nvm, from `.nvmrc`.
+`javac` and the other JDK commands, from a `.java-version` (`17`, `1.8`, `temurin-17.0.2`: its major
+version). Their default is the active Java (`java/current`), and `java-use` still wins in its shell.
 
 ## Packages and volumes
 

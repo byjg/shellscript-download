@@ -4,15 +4,19 @@
 # - Packages are installed via Alpine's apk package manager in the Docker image.
 
 set -euo pipefail
+# The shims install a version a project asks for with 'load.sh --keep-args'
+REQUIRES_LOADER=2
 
+# The PHP versions there is an image of (byjg/php:<version>-cli)
+PHP_SUPPORTED="5.6 7.0 7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6"
 
 print_usage() {
   cat <<'USAGE'
-php-docker.sh <php_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--keep-default] [--manifest]
+php-docker.sh <php_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
 
 Installs Docker-backed wrappers for php and composer under $HOME/.shellscript/bin
 using the byjg/php:<version>-cli image: php<version> and composer<version>, and the
-shims php and composer, which pick the version for the current folder (see below).
+shims php and composer, which run the version of the current folder (see below).
 
 Options:
   --add <packages>      Install additional Alpine packages (comma-separated list).
@@ -51,23 +55,17 @@ Options:
                         is saved (comma-separated list): "packages" (the Alpine
                         packages) and/or "postinstall" (the post-install script).
                         Example: --skip postinstall
-  --keep-default        Install this version without making it the default one,
-                        which php and composer run outside a project. The shims
-                        pass it when they install a version a project asks for.
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- php-docker" uses.
 
-The version for the current folder:
-  php and composer look in the current folder, then in each folder above it, for the
-  first of: .php-version (8.3), or composer.json, its config.platform.php or else its
-  require.php (^8.2, >=8.1 <8.4, 8.2.*). They run the newest installed version that
-  fits. Outside a project they run the default one: the last version installed
-  without --keep-default ($HOME/.shellscript/php/default).
-  When no installed version fits, php says which one to install and, on a terminal,
-  asks whether to install it now. Without a terminal (cron, scripts), it only says
-  so, and fails.
-  SHELLSCRIPT_AUTO_VERSION=0 turns the detection off: the default version runs.
+The version of the current folder:
+  php and composer look for a .php-version (8.3) in the current folder, then in each
+  folder above it, and run that version. Without one, they run the default version:
+  the one of the last install (what 'load.sh --upgrade' installs again). When the
+  version is not installed, they say how to install it and, on a terminal, ask whether
+  to install it now: load.sh --keep-args php-docker -- <version>, which keeps the
+  default as it is. SHELLSCRIPT_AUTO_VERSION=0 turns the detection off.
   php8.3 and composer8.3 always run that version.
 
 Notes:
@@ -84,7 +82,6 @@ Examples:
   load.sh php-docker -- 8.5 --postinstall ./install-oracle.sh
   load.sh php-docker -- 8.5 --volume /home/user/projects --skip postinstall
   load.sh php-docker -- 8.5 --no-postinstall
-  load.sh php-docker -- 8.4 --keep-default
   load.sh php-docker -- 8.3 --manifest
 
 USAGE
@@ -93,7 +90,7 @@ USAGE
 print_manifest() {
   local version="${1:-VERSION}"
   cat <<MANIFEST
-BIN_FILES=php${version} composer${version} php composer
+BIN_FILES=php${version} composer${version}
 FOLDERS=\$HOME/.shellscript/php/${version}
 SHELLRC_FILE=\$HOME/.shellscript/shellrc/php-init.sh
 MANIFEST
@@ -125,6 +122,15 @@ fi
 # shellcheck source=lib/docker-wrapper.sh
 source "$SHARED_LIB"
 
+# The shims php and composer, shared with the other tools that have versions
+SHARED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/version-shim.sh"
+if [[ ! -f "$SHARED_LIB" ]]; then
+  echo "Error: lib/version-shim.sh, which this script needs, is missing: run 'load.sh --update'" >&2
+  exit 3
+fi
+# shellcheck source=lib/version-shim.sh
+source "$SHARED_LIB"
+
 SHOW_MANIFEST=0
 PHP_VERSION=""
 while [[ $# -gt 0 ]]; do
@@ -133,16 +139,17 @@ while [[ $# -gt 0 ]]; do
     continue
   fi
   case "$1" in
-    "5.6"|"7.0"|"7.1"|"7.2"|"7.3"|"7.4"|"8.0"|"8.1"|"8.2"|"8.3"|"8.4"|"8.5"|"8.6")
-      PHP_VERSION="$1"
-      shift
-      ;;
     "--manifest")
       SHOW_MANIFEST=1
       shift
       ;;
     *)
-      echo "Error: Invalid argument '$1'. Supported versions are: 5.6, 7.0, 7.1, 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6" >&2
+      if [[ " ${PHP_SUPPORTED} " == *" $1 "* ]]; then
+        PHP_VERSION="$1"
+        shift
+        continue
+      fi
+      echo "Error: Invalid argument '$1'. Supported versions are: ${PHP_SUPPORTED// /, }" >&2
       exit 1
       ;;
   esac
@@ -344,7 +351,5 @@ WRAP
 
 chmod a+x "${DEST_FOLDER}/php${PHP_VERSION}" "${DEST_FOLDER}/composer${PHP_VERSION}"
 
-# php and composer: shims that run the version the project asks for, or the default
-docker_default php "$PHP_VERSION"
-docker_write_shims php PHP composer vd_php_project php-docker \
-  "5.6 7.0 7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6" php composer
+# php and composer: the version of the current folder (.php-version), or the default
+docker_write_shims php-docker PHP 2 .php-version php composer

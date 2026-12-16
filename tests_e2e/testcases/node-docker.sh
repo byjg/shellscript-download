@@ -21,11 +21,6 @@ extra_checks() {
   assert_exit 0 "yarn --version"
 }
 
-# project_asks <folder> <version>: a package.json that asks for that Node
-project_asks() {
-  printf '{\n  "engines": {\n    "node": "^%s"\n  }\n}\n' "$2" > "$1/package.json"
-}
-
-test_docker_wrapper node-docker node node 22 20 "v%s." 18
+test_docker_wrapper node-docker node node 22 20 "v%s." .nvmrc 18
 
 finish

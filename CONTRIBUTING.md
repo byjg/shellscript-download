@@ -291,6 +291,10 @@ downloads: the script always runs with the version of the file it was built with
 `load.sh --update`, when the file is not there: a loader older than the packages downloads it next
 to the script, and the scripts stay published as they are for those loaders.
 
+A script may use more than one: each has its own `SHARED_LIB` line, check and
+`source "$SHARED_LIB"`, one after the other (see `php-docker.sh`, which uses
+`lib/docker-wrapper.sh` and `lib/version-shim.sh`). The build pastes each where it is sourced.
+
 ## Packages, versions and changelogs
 
 `npm run build` also publishes each script as a package, `scripts/<name>.shs`
@@ -328,7 +332,7 @@ Nothing is written by hand, and nothing is committed: both come from git.
   described by the title of the pull request (a commit made on `main`: its subject). Give a pull
   request a title that says what changed for the user of the script.
 - **Loader:** a script that needs something a loader added later declares it in a line
-  `REQUIRES_LOADER=<N>` (the `LOADER_API` of that `load.sh`); the default is 1.
+  `REQUIRES_LOADER=<N>` (the `LOADER_API` of that `load.sh`: 2 added `load.sh --keep-args`); the default is 1.
 
 Each version stays published, as `scripts/<name>@<version>.shs`. A deploy replaces the whole
 site, so the build makes them all again, each from the merge that made it, with the changelog up

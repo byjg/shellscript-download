@@ -90,6 +90,13 @@ refused "a script that is not valid bash" "not valid bash"
 printf '#!/usr/bin/env bash\n# s.sh: a script\n%s\n' "$lib_block" >"${WORK}/bad/s.sh"
 printf '# x.sh: a lib\n#==> CHANGELOG\n' >"${WORK}/bad/lib/x.sh"
 refused "a lib with a line that starts as the separator" "starting with '#==> '"
+printf '# x.sh: a lib\nx() { :; }\n' >"${WORK}/bad/lib/x.sh"
+printf '# y.sh: a lib\ny() { :; }\n' >"${WORK}/bad/lib/y.sh"
+printf '#!/usr/bin/env bash\n# s.sh: a script\n%s\n%s\n' "$lib_block" "${lib_block//x.sh/y.sh}" | sed '$d' >"${WORK}/bad/s.sh"
+refused "a second lib that is not sourced" "exactly one"
+printf '#!/usr/bin/env bash\n# s.sh: a script\n%s\n%s\nx; y\n' "$lib_block" "${lib_block//x.sh/y.sh}" >"${WORK}/bad/s.sh"
+expect "two libs, each pasted where it is sourced, in order" "# x.sh: a lib|# y.sh: a lib" \
+  "$("$PACK" "${WORK}/bad/s.sh" 1 | grep -E '^# [xy]\.sh: a lib$' | paste -sd '|')"
 printf '#!/usr/bin/env bash\n# s.sh: a script\nREQUIRES_LOADER=3\n' >"${WORK}/bad/s.sh"
 expect "REQUIRES_LOADER goes in the header" "# shs-requires-loader: 3" "$("$PACK" "${WORK}/bad/s.sh" 1 | sed -n 4p)"
 

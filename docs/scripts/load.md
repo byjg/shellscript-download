@@ -10,7 +10,7 @@ Fetch a script from https://shellscript.download, cache it locally, and optional
 ## Usage
 
 ```text
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -26,6 +26,9 @@ Options:
                      and one that was given a version keeps it. With a script: only
                      that one. A script that has nothing newer to install skips it
   --dont-run         Do not execute the script after ensuring it is downloaded
+  --keep-args        Do not keep the arguments of this run as the ones --upgrade installs
+                     again: the ones of the install before stay. For an install on the
+                     side, such as a version a project asks for (php, node, java)
   --list             List all available scripts from shellscript.download, with the
                      version of the ones installed on this machine
   --installed        List only the scripts installed on this machine, and where: the
