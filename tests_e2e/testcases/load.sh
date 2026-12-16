@@ -614,7 +614,7 @@ printf '20260101.0: e2e not cached\n' > "${site}/scripts/not-cached-e2e.changelo
 sign "${site}/scripts/not-cached-e2e.changelog.txt"
 assert_output "${signed_loader} --changelog not-cached-e2e 2>/dev/null" "20260101.0: e2e not cached"
 assert_missing "${cached}/not-cached-e2e.changelog"
-assert_output "${signed_loader} --version 2>/dev/null" "shs-requires-loader 1"
+assert_output "${signed_loader} --version 2>/dev/null" "shs-requires-loader 2"
 
 # A script that changes the system: one copy for every user, owned by root, with its
 # changelog
