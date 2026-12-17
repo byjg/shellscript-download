@@ -36,6 +36,10 @@ Install PHP 8.4 now? [y/N]
 `--keep-args` keeps the arguments of the install before as the ones `--upgrade` uses: the default
 stays what it was. Without a terminal (CI, scripts) it only says so, and fails.
 
+`load.sh --export <file>` writes what installs every version on another machine, the default
+one last, with the packages, volumes, environment variables, post-install scripts and `php.ini`
+of each: see [the same tools on another machine](../README.md#the-same-tools-on-another-machine).
+
 The Java installers (`java-temurin`, `java-corretto`, `java-oracle`) do the same for `java`,
 `javac` and the other JDK commands, from a `.java-version` (`17`, `1.8`, `temurin-17.0.2`: its major
 version). Their default is the active Java (`java/current`), and `java-use` still wins in its shell.

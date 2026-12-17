@@ -65,7 +65,7 @@ echo >&2
 
 print_usage() {
   cat <<'USAGE'
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--export <file>] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -81,6 +81,13 @@ Options:
                      was last installed with, so that a tool follows its latest version
                      and one that was given a version keeps it. With a script: only
                      that one. A script that has nothing newer to install skips it
+  --export <file>    Write to the file a bash script that installs, on another machine,
+                     what is installed here the same way: what --upgrade installs again,
+                     and what a script keeps besides its arguments (every PHP, Node or
+                     Java version and the default one, their saved packages, volumes,
+                     post-install scripts and php.ini, the Node versions of nvm). With a
+                     script: only that one. Run it there with: bash <file>. It has the
+                     arguments and files of the installs: it is written for you alone
   --dont-run         Do not execute the script after ensuring it is downloaded
   --keep-args        Do not keep the arguments of this run as the ones --upgrade installs
                      again: the ones of the install before stay. For an install on the
@@ -124,6 +131,7 @@ LIST=false
 INSTALLED=false
 OUTDATED=false
 UPGRADE=false
+EXPORT_FILE=""
 COMPLETION=false
 CHANGELOG=false
 DEVELOPER_PATH=""
@@ -164,6 +172,15 @@ while [[ $# -gt 0 ]]; do
       ;;
     --upgrade)
       UPGRADE=true
+      shift
+      ;;
+    --export)
+      shift
+      if [[ $# -eq 0 ]]; then
+        echo "Error: --export requires a file" >&2
+        exit 2
+      fi
+      EXPORT_FILE="$1"
       shift
       ;;
     --completion)
@@ -224,8 +241,8 @@ if [[ "$SCRIPT_NAME" == *@* ]]; then
     echo "Error: not a version: ${PIN} (the versions are in 'load.sh --changelog ${SCRIPT_NAME}')" >&2
     exit 2
   fi
-  if [[ -n "$DEVELOPER_PATH" || "$UPGRADE" == true || "$CHANGELOG" == true ]]; then
-    echo "Error: @${PIN}: a version is only for running a script, not with --developer, --upgrade or --changelog" >&2
+  if [[ -n "$DEVELOPER_PATH" || "$UPGRADE" == true || -n "$EXPORT_FILE" || "$CHANGELOG" == true ]]; then
+    echo "Error: @${PIN}: a version is only for running a script, not with --developer, --upgrade, --export or --changelog" >&2
     exit 2
   fi
 fi
@@ -528,8 +545,41 @@ download_signed() {
   rm -f "$tmp" "$tmp.sig" "$tmp.key"
   return "$status"
 }
+# For 'load.sh --export', which writes what installs on another machine what is installed
+# here. A script that keeps more than its arguments answers --export itself, with lines of
+# bash made of these: the file they go to names the script in $SCRIPT. A path under the
+# home is written with $HOME: the other machine may have it elsewhere.
+# saved_arguments_file <script>: where the loader keeps the arguments it was last installed with
+saved_arguments_file() { echo "${SHELLSCRIPT_DOWNLOADS}/$1.args"; }
+# saved_args <script>: those arguments, one per line
+saved_args() { cat "$(saved_arguments_file "$1")" 2>/dev/null || true; }
+# export_quote <text>: the text quoted for bash, a path under the home with $HOME
+export_quote() {
+  if [[ "$1" == "$HOME" || "$1" == "$HOME/"* ]]; then
+    printf '"$HOME"%q' "${1#"$HOME"}"
+  else
+    printf '%q' "$1"
+  fi
+}
+# export_load [option...] -- [argument...]: the line that runs load.sh with those options,
+# and the script with those arguments
+export_load() {
+  local line="load.sh" argument
+  while [[ $# -gt 0 && "$1" != "--" ]]; do line+=" $1"; shift; done
+  [[ $# -eq 0 ]] || shift
+  line+=' "$SCRIPT" --'
+  for argument in "$@"; do line+=" $(export_quote "$argument")"; done
+  printf '%s\n' "$line"
+}
+# export_file <file>: the lines that write the file again, as it is, with its mode
+export_file() {
+  printf "shs_file %s %s <<'SHS_FILE'\n" "$(export_quote "$1")" "$(stat -c %a "$1")"
+  base64 < "$1"
+  printf 'SHS_FILE\n'
+}
 export -f log err run require_cmd github_auth_header fetch download require_downloader final_url remote_stamp already_installed record_installed github_latest_tag require_script \
-  sudo_cmd system_state system_state_add system_state_write system_state_del system_user_add system_state_migrate system_release system_forget
+  sudo_cmd system_state system_state_add system_state_write system_state_del system_user_add system_state_migrate system_release system_forget \
+  saved_arguments_file saved_args export_quote export_load export_file
 
 # Where the scripts this machine has are: in the cache of the user, except a script that
 # changes the system (a line SYSTEM_SCRIPT=yes), which is there once for every user,
@@ -991,35 +1041,45 @@ remove_unused_lib() {
   $root_cmd rm -rf "${dir}/lib"
 }
 
-# Where the loader keeps the arguments each script was last installed with
-saved_arguments_file() { echo "$HOME/.shellscript/downloads/$1.args"; }
+# upgrade_state <script>: what --upgrade and --export do with it. "installed"; "no" when its
+# manifest says UPGRADE=no; "by <users>" when it is installed on the system by other users
+# alone; nothing when it is not installed.
+upgrade_state() {
+  local users
+  if grep -qx 'UPGRADE=no' <<<"$(script_manifest "$1")"; then echo no; return 0; fi
+  if [[ -n "$(installed_state "$1")" ]]; then echo installed; return 0; fi
+  users="$(system_users "$1")"
+  [[ -z "$users" ]] || echo "by ${users}"
+}
 
 # 'load.sh --upgrade [script]': installs again what is installed, each script with the
 # arguments it was last installed with. A script says in its manifest when that is not
 # something to do to it (UPGRADE=no): its arguments are commands, not what to install.
 upgrade_installed() {
   local only="$1"
-  local name manifest saved users pin upgraded="" failed="" left="" any=""
+  local name state saved users pin upgraded="" failed="" left="" any=""
   local -a arguments
 
   while IFS= read -r name <&3; do
     [[ -z "$only" || "$only" == "$name" ]] || continue
-    manifest="$(script_manifest "$name")"
-    if grep -qx 'UPGRADE=no' <<<"$manifest"; then
-      [[ -z "$only" ]] || { echo "${name} cannot be upgraded this way: run it with what you want it to do." >&2; return 1; }
-      continue
-    fi
-    if [[ -z "$(installed_state "$name")" ]]; then
-      # What another user installed on the system is that user's to upgrade
-      users="$(system_users "$name")"
-      if [[ -n "$users" ]]; then
+    state="$(upgrade_state "$name")"
+    case "$state" in
+      no)
+        [[ -z "$only" ]] || { echo "${name} cannot be upgraded this way: run it with what you want it to do." >&2; return 1; }
+        continue
+        ;;
+      "by "*)
+        # What another user installed on the system is that user's to upgrade
+        users="${state#by }"
         [[ -z "$only" ]] || { echo "${name} is installed system-wide by ${users}: upgraded by them, or install it yourself with 'load.sh ${name}'." >&2; return 1; }
         left+=" ${name} (by ${users})"
         continue
-      fi
-      [[ -z "$only" ]] || { echo "${name} is not installed: install it with 'load.sh ${name}'." >&2; return 1; }
-      continue
-    fi
+        ;;
+      "")
+        [[ -z "$only" ]] || { echo "${name} is not installed: install it with 'load.sh ${name}'." >&2; return 1; }
+        continue
+        ;;
+    esac
 
     any=yes
     arguments=()
@@ -1052,6 +1112,74 @@ upgrade_installed() {
 
 if [[ "${UPGRADE}" == true ]]; then
   upgrade_installed "${SCRIPT_NAME}"
+  exit $?
+fi
+
+# 'load.sh --export <file> [script]': writes to the file what installs, on another machine,
+# what --upgrade installs again here, the same way: each script with its arguments, at the
+# version it is pinned at. A script that keeps more than its arguments (more versions of a
+# tool, files of its own) writes its part itself, answering --export. The file stops at the
+# first install that fails: run it again once that is fixed.
+export_installed() {
+  local file="$1" only="$2" name state pin script errors failed="" any=""
+  local -a arguments
+  : > "$file" && chmod 600 "$file" || return 1
+  errors="$(mktemp)"
+  {
+    cat <<HEADER
+#!/usr/bin/env bash
+# Made by 'load.sh --export' on $(date +%Y-%m-%d): installs what that machine had installed
+# with load.sh, the same way. Run it on another machine: bash <this file>
+# It has the arguments and the files of those installs: keep it to yourself.
+set -euo pipefail
+export PATH="\$HOME/.shellscript/bin:\$PATH"
+if ! command -v load.sh >/dev/null 2>&1; then
+  if command -v curl >/dev/null 2>&1; then
+    /bin/bash -c "\$(curl -fsSL https://shellscript.download/install/loader)"
+  else
+    /bin/bash -c "\$(wget -qO- https://shellscript.download/install/loader)"
+  fi
+fi
+# shs_file <file> <mode>: writes the file from the base64 that follows
+shs_file() { mkdir -p "\$(dirname "\$1")"; base64 -d > "\$1"; chmod "\$2" "\$1"; }
+HEADER
+    while IFS= read -r name <&3; do
+      [[ -z "$only" || "$only" == "$name" ]] || continue
+      state="$(upgrade_state "$name")"
+      if [[ "$state" == no ]]; then
+        [[ -n "$(installed_state "$name")" ]] || continue
+        [[ -z "$only" ]] || { echo "${name} cannot be exported: its arguments are commands, not what to install." >&2; rm -f "$errors"; return 1; }
+        printf '\n# %s: left out, its arguments are commands and not what to install\n' "$name"
+        continue
+      fi
+      [[ "$state" == installed ]] || continue
+      any=yes
+      echo "== ${name}" >&2
+      pin="$(pin_of "$(script_path "$name")")"
+      script="${name}${pin:+@${pin}}"
+      printf '\n# %s\nSCRIPT=%s\n' "$name" "$script"
+      if grep -q -- '--export' "$(script_path "$name")"; then
+        if ! "$LOADER_SELF" ${DEVELOPER_PATH:+--developer "$DEVELOPER_PATH"} "$script" -- --export 2>"$errors"; then
+          failed+=" ${name}"
+          sed 's/^/    /' "$errors" >&2
+        fi
+      else
+        mapfile -t arguments < <(saved_args "$name")
+        export_load -- ${arguments[@]+"${arguments[@]}"}
+      fi
+    done 3< <(script_names)
+  } > "$file" || { rm -f "$errors"; return 1; }
+  rm -f "$errors"
+  if [[ -z "$any" ]]; then
+    [[ -z "$only" ]] || { echo "${only} is not installed: nothing to export." >&2; return 1; }
+    echo "Nothing installed with load.sh on this machine." >&2
+  fi
+  [[ -z "$failed" ]] || { echo "Could not export:${failed}" >&2; return 1; }
+  echo "Written to ${file}: copy it to the other machine and run it there with bash." >&2
+}
+
+if [[ -n "${EXPORT_FILE}" ]]; then
+  export_installed "${EXPORT_FILE}" "${SCRIPT_NAME}"
   exit $?
 fi
 
@@ -1242,12 +1370,12 @@ status=0
 "${DEST_PATH}" ${ARGS[@]+"${ARGS[@]}"} || status=$?
 
 # Keep the arguments of an install that worked, for 'load.sh --upgrade' to install again
-# the same way. Not what only asks or tries (--help, --manifest, --dry-run), not 'remove',
-# not a working copy run with --developer, and not with --keep-args.
+# the same way. Not what only asks or tries (--help, --manifest, --export, --dry-run), not
+# 'remove', not a working copy run with --developer, and not with --keep-args.
 if [[ "$status" == "0" && -z "${DEVELOPER_PATH}" && "${SCRIPT_NAME}" != "remove" && "$KEEP_ARGS" != true ]]; then
   keep=yes
   for argument in ${ARGS[@]+"${ARGS[@]}"}; do
-    case "$argument" in -h|--help|--manifest|--dry-run) keep="" ;; esac
+    case "$argument" in -h|--help|--manifest|--export|--dry-run) keep="" ;; esac
   done
   if [[ -n "$keep" ]]; then
     printf '%s\n' ${ARGS[@]+"${ARGS[@]}"} > "$(saved_arguments_file "${SCRIPT_NAME}")"

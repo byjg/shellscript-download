@@ -34,6 +34,9 @@ system_user_add <script>       # after an install: the caller is one of its user
 system_state_migrate <script> <file>...  # move what an older version kept in ~/.shellscript/<script>
 system_release <script>        # uninstall hook: true only for root with --force
 system_forget <script>         # after the system half is taken out
+saved_args <script>            # the arguments it was last installed with, one per line
+export_load [opt...] -- [arg...]  # --export: a load.sh line for the script ($SCRIPT), $HOME in paths
+export_file <file>             # --export: the lines that write the file again, with its mode
 ```
 What a script changes on the system (through sudo) is recorded in `system_state`, never in
 `$HOME`: a user's `remove` keeps it, root's `remove --force` takes it out. Such a script has a
@@ -69,6 +72,11 @@ with (the loader keeps them). So a script, run again:
   `aws-cli.sh`;
 - says `UPGRADE=no` in its manifest when its arguments are commands and not what to install
   (`qemu.sh`), or when it installs nothing on the machine (`byjg-gluo.sh`).
+
+`load.sh --export <file>` writes what installs the same on another machine: the saved arguments
+of each script. A script that keeps more than its arguments (more versions, a default one, its
+own files) answers `--export` itself, with `saved_args`, `export_load` and `export_file`: see
+`docker_export` (`lib/docker-wrapper.sh`) and `java_export` (`lib/java-install.sh`).
 
 ### 3. Standard Flags Support
 All scripts should support:

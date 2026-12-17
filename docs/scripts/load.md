@@ -10,7 +10,7 @@ Fetch a script from https://shellscript.download, cache it locally, and optional
 ## Usage
 
 ```text
-load.sh [--update] [--update-system] [--upgrade] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
+load.sh [--update] [--update-system] [--upgrade] [--export <file>] [--dont-run] [--keep-args] [--list] [--installed] [--outdated] [--completion] [--developer <path>] <script>[@<version>] [optional args...]
 load.sh --changelog <script>
 load.sh --version
 
@@ -26,6 +26,13 @@ Options:
                      was last installed with, so that a tool follows its latest version
                      and one that was given a version keeps it. With a script: only
                      that one. A script that has nothing newer to install skips it
+  --export <file>    Write to the file a bash script that installs, on another machine,
+                     what is installed here the same way: what --upgrade installs again,
+                     and what a script keeps besides its arguments (every PHP, Node or
+                     Java version and the default one, their saved packages, volumes,
+                     post-install scripts and php.ini, the Node versions of nvm). With a
+                     script: only that one. Run it there with: bash <file>. It has the
+                     arguments and files of the installs: it is written for you alone
   --dont-run         Do not execute the script after ensuring it is downloaded
   --keep-args        Do not keep the arguments of this run as the ones --upgrade installs
                      again: the ones of the install before stay. For an install on the

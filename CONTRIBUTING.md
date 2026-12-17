@@ -198,6 +198,7 @@ TOOL_HOME="$HOME/.shellscript/mytool"
 | `-h, --help` | Print usage and exit 0 |
 | `--dry-run` | Set `DRY_RUN=1`; all `run "…"` calls print instead of execute |
 | `--manifest` | Print install manifest and exit 0 (required for `remove.sh`) |
+| `--export` | Optional: print what installs it again on another machine, for `load.sh --export` (see below) |
 
 ### The `--manifest` format
 
@@ -210,6 +211,16 @@ SHELLRC_FILE=<absolute path to the shellrc snippet, or empty>
 ```
 
 Paths may use `$HOME` — `remove.sh` expands them via `eval`.
+
+### `--export`
+
+`load.sh --export <file>` writes, for each installed script, the line that installs it again
+with the arguments it was last installed with. A script that keeps more than that (more
+versions of a tool, a default one, files of its own) answers `--export` instead, printing lines
+of bash made with the helpers the loader gives it: `saved_args <script>`, `export_load
+[option...] -- [argument...]` (a `load.sh` line for the script, `$SCRIPT` in the file) and
+`export_file <file>`. See `docker_export` in `lib/docker-wrapper.sh` and `java_export` in
+`lib/java-install.sh`. The loader asks a script whose file mentions `--export`.
 
 ---
 

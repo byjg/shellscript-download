@@ -28,6 +28,9 @@ Options:
                 turn it off. SHELLSCRIPT_AUTO_VERSION=0 turns it off for a shell.
   --dry-run     Print actions without executing them
   --manifest    Print installation manifest and exit
+  --export      Print what installs again, on another machine, NVM with the arguments
+                of the last install, the Node versions installed with it and its
+                aliases (default): what 'load.sh --export' writes
 
 Examples:
   load.sh nvm

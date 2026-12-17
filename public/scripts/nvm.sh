@@ -20,6 +20,9 @@ Options:
                 turn it off. SHELLSCRIPT_AUTO_VERSION=0 turns it off for a shell.
   --dry-run     Print actions without executing them
   --manifest    Print installation manifest and exit
+  --export      Print what installs again, on another machine, NVM with the arguments
+                of the last install, the Node versions installed with it and its
+                aliases (default): what 'load.sh --export' writes
 
 Examples:
   load.sh nvm
@@ -36,6 +39,22 @@ SHELLRC_FILE=$HOME/.shellscript/shellrc/nvm-init.sh
 MANIFEST
 }
 
+# export_nvm: NVM as it was last installed, then, through it, its Node versions and aliases
+export_nvm() {
+  local -a saved=()
+  local dir file
+  mapfile -t saved < <(saved_args nvm)
+  export_load -- ${saved[@]+"${saved[@]}"}
+  for dir in "$HOME/.nvm/versions/node"/v*/; do
+    [[ -d "$dir" ]] || continue
+    printf "bash -c '. \"\$HOME/.nvm/nvm.sh\" && nvm install %s'\n" "$(basename "$dir")"
+  done
+  for file in "$HOME/.nvm/alias"/*; do
+    [[ -f "$file" ]] || continue
+    printf "bash -c '. \"\$HOME/.nvm/nvm.sh\" && nvm alias %q %q'\n" "$(basename "$file")" "$(cat "$file")"
+  done
+}
+
 # Parse flags
 DRY_RUN=0
 AUTO_USE=0
@@ -43,6 +62,7 @@ while [[ ${1-} ]]; do
   case "$1" in
     -h|--help) print_usage; exit 0 ;;
     --manifest) print_manifest; exit 0 ;;
+    --export) export_nvm; exit 0 ;;
     --dry-run) DRY_RUN=1 ;;
     --auto-use) AUTO_USE=1 ;;
     *) err "Unknown option: $1"; print_usage; exit 2 ;;

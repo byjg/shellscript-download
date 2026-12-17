@@ -5,8 +5,8 @@
 # What is shared: the --add/--volume/--env/--postinstall/--no-postinstall/--skip
 # options, the files they are saved to, the steps that apply them to the image,
 # the code the wrappers run to mount the volumes and forward the environment, the
-# manifest "load.sh remove" uses, and what the shims (php, node...) need of the tool
-# (lib/version-shim.sh).
+# manifest "load.sh remove" uses, what 'load.sh --export' writes, and what the shims
+# (php, node...) need of the tool (lib/version-shim.sh).
 
 DOCKER_PACKAGES=""
 DOCKER_VOLUMES=""
@@ -239,6 +239,58 @@ CODE
   printf '%s\n' "${code//__PREFIX__/${2-}}"
 }
 
+# docker_versions <cmd>: the versions of the tool installed, the ones <cmd> has a wrapper
+# of in the bin folder (php8.3), oldest first
+docker_versions() {
+  local file
+  for file in "${SHELLSCRIPT_HOME:-$HOME/.shellscript}/bin/$1"*; do
+    if [[ "${file##*/}" =~ ^$1([0-9]+(\.[0-9]+)?)$ ]]; then echo "${BASH_REMATCH[1]}"; fi
+  done | sort -V
+}
+
+# docker_export <script> <tool> <cmd>: what installs again, on another machine, every
+# version of the tool installed here (load.sh --export). With each version, its files
+# (postinstall.sh, php.ini), as they are. packages.conf, volumes.conf and env.conf, which
+# every version shares, go as --add, --volume and --env of the first install: a volume
+# under the home follows it there. The arguments of the last install go last, and so name
+# the default version, as here; without --postinstall, whose file the other machine does
+# not have (its copy went with the version), and --no-postinstall.
+docker_export() {
+  local script="$1" tool_dir="${SHELLSCRIPT_HOME:?}/$2" cmd="$3"
+  local default="" version file entry i=0
+  local -a saved=() last=() options=()
+
+  mapfile -t saved < <(saved_args "$script")
+  while (( i < ${#saved[@]} )); do
+    case "${saved[i]}" in
+      --postinstall) i=$((i + 1)) ;;
+      --no-postinstall) ;;
+      *)
+        last+=("${saved[i]}")
+        # The default version is the first argument that is one (vs_default_exe)
+        if [[ -z "$default" && "${saved[i]}" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then default="${saved[i]}"; fi
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  # A default that is not installed any more is not one: the newest is, there as here
+  [[ -n "$default" && -x "${SHELLSCRIPT_HOME}/bin/${cmd}${default}" ]] || default=""
+
+  while IFS= read -r entry; do options+=(--add "$entry"); done < <(docker_conf_list "$tool_dir/packages.conf")
+  while IFS= read -r entry; do options+=(--volume "$entry"); done < <(docker_conf_list "$tool_dir/volumes.conf")
+  while IFS= read -r entry; do options+=(--env "$entry"); done < <(docker_conf_list "$tool_dir/env.conf")
+
+  while IFS= read -r version; do
+    for file in "$tool_dir/$version"/*; do
+      if [[ -f "$file" && -s "$file" ]]; then export_file "$file"; fi
+    done
+    [[ "$version" != "$default" ]] || continue
+    export_load --keep-args -- "$version" ${options[@]+"${options[@]}"}
+    options=()
+  done < <(docker_versions "$cmd")
+  [[ -z "$default" ]] || export_load -- "${last[@]}" ${options[@]+"${options[@]}"}
+}
+
 # Prints the manifest "load.sh remove" uses when no version is given: the wrappers
 # of every installed version, found in the bin folder, and the whole folder of the
 # tool, so the .conf files and the post-install scripts go with --purge.
@@ -248,12 +300,9 @@ docker_manifest_all() {
   shift
   local base="${SHELLSCRIPT_HOME:-$HOME/.shellscript}"
   local bin_files="$*"
-  local names file name
-  names="$(IFS='|'; echo "$*")"
-  for file in "$base"/bin/*; do
-    name="$(basename "$file")"
-    [[ "$name" =~ ^(${names})[0-9]+(\.[0-9]+)?$ ]] || continue
-    bin_files+=" $name"
+  local cmd version
+  for cmd in "$@"; do
+    for version in $(docker_versions "$cmd"); do bin_files+=" ${cmd}${version}"; done
   done
   cat <<MANIFEST
 BIN_FILES=${bin_files}

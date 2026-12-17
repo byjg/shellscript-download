@@ -97,6 +97,22 @@ and `load.sh --update` creates it for a loader installed before it.
 
 All its options are in the [load](docs/scripts/load.md) page.
 
+## The same tools on another machine
+
+```bash
+load.sh --export ~/my-tools.sh
+# on the other machine:
+bash my-tools.sh
+```
+
+The file installs what `load.sh` installed here, the same way: each script with the arguments
+it was last installed with, and what a script keeps besides them: every PHP, Node and Java
+version and the default one, the packages, volumes and environment variables of `php-docker`
+and `node-docker`, their post-install scripts and `php.ini`, and the Node versions and aliases
+of `nvm`. It installs the loader first when the machine does not have it. A path under your
+home is written with `$HOME`. It has the arguments and the files of your installs: it is
+written readable by you alone, keep it that way.
+
 ## Remove what a script installed
 
 ```bash
