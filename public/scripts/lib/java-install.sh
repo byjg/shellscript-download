@@ -38,6 +38,46 @@ SHELLRC_FILE=${shellrc}
 MANIFEST
 }
 
+# java_export: what installs again, on another machine, the versions of this vendor
+# installed here (load.sh --export). The active Java (java/current) goes last and without
+# --keep-default, so it is the active one there too, whichever vendor goes first; the
+# others with --keep-default. The arguments of the last install are kept as they were, with
+# --keep-default when that version is not the active Java.
+java_export() {
+  local name="java-${JAVA_VENDOR}" dir version current saved_version i
+  local -a saved=()
+
+  mapfile -t saved < <(saved_args "$name")
+  saved_version="${JAVA_DEFAULT_VERSION:-21}"
+  for ((i = 0; i < ${#saved[@]}; i++)); do
+    if [[ "${saved[i]}" == "--version" ]]; then saved_version="${saved[i + 1]-}"; fi
+  done
+  current="$(readlink "${SHELLSCRIPT_HOME}/java/current" 2>/dev/null || true)"
+  case "$current" in
+    "../${name}/"*) current="${current#"../${name}/"}" ;;
+    *) current="" ;;
+  esac
+
+  for dir in "${SHELLSCRIPT_HOME}/${name}"/*/; do
+    version="$(basename "$dir")"
+    [[ -x "${dir}bin/java" && "$version" != "$current" ]] || continue
+    if [[ "$version" != "$saved_version" ]]; then
+      export_load --keep-args -- --version "$version" --keep-default --yes
+    elif [[ " ${saved[*]-} " == *" --keep-default "* ]]; then
+      export_load -- "${saved[@]}"
+    else
+      export_load -- ${saved[@]+"${saved[@]}"} --keep-default
+    fi
+  done
+
+  [[ -n "$current" ]] || return 0
+  if [[ "$current" == "$saved_version" ]]; then
+    export_load -- ${saved[@]+"${saved[@]}"}
+    if [[ " ${saved[*]-} " != *" --keep-default "* ]]; then return 0; fi
+  fi
+  export_load --keep-args -- --version "$current" --yes
+}
+
 java_install() {
   local name="java-${JAVA_VENDOR}"
 
@@ -50,6 +90,7 @@ java_install() {
     case "$1" in
       -h|--help) print_usage; exit 0 ;;
       --manifest) manifest_mode=1 ;;
+      --export) java_export; exit 0 ;;
       --dry-run) DRY_RUN=1 ;;
       -y|--yes) yes=1 ;;
       --force) force=1 ;;

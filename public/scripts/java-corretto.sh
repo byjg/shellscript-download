@@ -36,6 +36,9 @@ Options:
                        Print installation manifest and exit
                        Without --version: removes all versions (default)
                        With --version: removes only specific version
+  --export             Print what installs again, on another machine, the versions
+                       installed here and which one is the active Java: what
+                       'load.sh --export' writes
 
 Examples:
   load.sh java-corretto

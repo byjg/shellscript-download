@@ -12,7 +12,7 @@ PHP_SUPPORTED="5.6 7.0 7.1 7.2 7.3 7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6"
 
 print_usage() {
   cat <<'USAGE'
-php-docker.sh <php_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
+php-docker.sh <php_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest] [--export]
 
 Installs Docker-backed wrappers for php and composer under $HOME/.shellscript/bin
 using the byjg/php:<version>-cli image: php<version> and composer<version>, and the
@@ -58,6 +58,9 @@ Options:
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- php-docker" uses.
+  --export              Print what installs again, on another machine, every version
+                        installed here and what is saved with them: what
+                        'load.sh --export' writes. Without a version.
 
 The version of the current folder:
   php and composer look for a .php-version (8.3) in the current folder, then in each
@@ -132,6 +135,7 @@ fi
 source "$SHARED_LIB"
 
 SHOW_MANIFEST=0
+SHOW_EXPORT=0
 PHP_VERSION=""
 while [[ $# -gt 0 ]]; do
   if docker_wrapper_option "$@"; then
@@ -141,6 +145,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     "--manifest")
       SHOW_MANIFEST=1
+      shift
+      ;;
+    "--export")
+      SHOW_EXPORT=1
       shift
       ;;
     *)
@@ -154,6 +162,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ $SHOW_EXPORT -eq 1 ]]; then
+  docker_export php-docker php php
+  exit 0
+fi
 
 # If manifest requested, print and exit
 if [[ $SHOW_MANIFEST -eq 1 ]]; then

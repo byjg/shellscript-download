@@ -8,7 +8,7 @@ REQUIRES_LOADER=2
 
 print_usage() {
   cat <<'USAGE'
-node-docker.sh <node_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest]
+node-docker.sh <node_version> [--add package1,package2,...] [--volume /path1,/path2,...] [--env NAME1,NAME2,...] [--postinstall /path/to/script] [--no-postinstall] [--skip packages,postinstall] [--manifest] [--export]
 
 Installs Docker-backed wrappers for Node.js tools (node, npm, npx, yarn)
 under $HOME/.shellscript/bin using node:<version>-alpine Docker image: node<version>
@@ -52,6 +52,9 @@ Options:
   --manifest            Print installation manifest and exit. Without a version it
                         covers every installed version and the saved configuration,
                         which is what "load.sh remove -- node-docker" uses.
+  --export              Print what installs again, on another machine, every version
+                        installed here and what is saved with them: what
+                        'load.sh --export' writes. Without a version.
 
 The version of the current folder:
   node, npm, npx and yarn look for a .node-version or an .nvmrc (22, v22.11.0: its
@@ -110,6 +113,7 @@ fi
 source "$SHARED_LIB"
 
 SHOW_MANIFEST=0
+SHOW_EXPORT=0
 NODE_VERSION=""
 while [[ $# -gt 0 ]]; do
   if docker_wrapper_option "$@"; then
@@ -119,6 +123,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --manifest)
       SHOW_MANIFEST=1
+      shift
+      ;;
+    --export)
+      SHOW_EXPORT=1
       shift
       ;;
     --)
@@ -136,6 +144,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ $SHOW_EXPORT -eq 1 ]]; then
+  docker_export node-docker node node
+  exit 0
+fi
 
 if [[ $SHOW_MANIFEST -eq 1 ]]; then
   if [[ -z "$NODE_VERSION" ]]; then
