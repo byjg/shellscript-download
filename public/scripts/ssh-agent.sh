@@ -14,7 +14,8 @@ All shells share one agent: the one of the session when it answers, then the
 one of systemd ($XDG_RUNTIME_DIR/openssh_agent), then one started on
 ~/.ssh/agent.sock. A key that is missing or cannot be added is warned about.
 
-By default, all private keys found in ~/.ssh are added. Use --key to add
+By default, all private keys found in ~/.ssh are added: the files that start
+with a private key header; anything else there is skipped. Use --key to add
 only specific keys; a key that does not exist is an error. Running this script
 again overwrites the previous config.
 
@@ -64,12 +65,11 @@ require_cmd ssh-add
 # If no keys specified, discover all private keys in ~/.ssh
 if [[ ${#KEYS[@]} -eq 0 ]]; then
   while IFS= read -r -d '' f; do
-    # Skip public keys, known_hosts, config, and authorized_keys
-    [[ "$f" == *.pub ]]             && continue
-    [[ "$f" == */known_hosts ]]     && continue
-    [[ "$f" == */known_hosts.old ]] && continue
-    [[ "$f" == */config ]]          && continue
-    [[ "$f" == */authorized_keys ]] && continue
+    # A private key starts with its PEM header (OPENSSH, RSA, EC, ... PRIVATE KEY): anything
+    # else in ~/.ssh (public keys, known_hosts, config, allowed_signers, ...) is not one
+    first=""
+    IFS= read -r first < "$f" 2>/dev/null || true
+    [[ "$first" =~ ^-----BEGIN\ ([A-Z0-9]+\ )*PRIVATE\ KEY-----$'\r'?$ ]] || continue
     KEYS+=("$f")
   done < <(find "${HOME}/.ssh" -maxdepth 1 -type f -print0 2>/dev/null)
 fi
