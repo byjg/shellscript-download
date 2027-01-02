@@ -42,6 +42,15 @@ assert_no_output "cat '${shellrc}'" "/config"
 step "ssh-agent: a new shell gets an agent with the keys"
 assert_output "unset SSH_AUTH_SOCK; . '${shellrc}'; ssh-add -l | wc -l; ssh-agent -k >/dev/null" "2"
 
+step "ssh-agent: the defaults take the files that are private keys, whatever their name"
+ssh-keygen -q -t rsa -b 2048 -m PEM -N '' -f ~/.ssh/legacy_rsa
+echo "tester@example.com $(cat ~/.ssh/id_ed25519.pub)" > ~/.ssh/allowed_signers
+load ssh-agent
+assert_output "cat '${shellrc}'" "ssh-add \"${HOME}/.ssh/legacy_rsa\""
+assert_no_output "cat '${shellrc}'" "allowed_signers"
+assert_no_output "unset SSH_AUTH_SOCK; . '${shellrc}' 2>&1; ssh-agent -k >/dev/null" "Error loading key"
+rm -f ~/.ssh/legacy_rsa ~/.ssh/legacy_rsa.pub ~/.ssh/allowed_signers
+
 step "ssh-agent: --dry-run changes nothing"
 before="$(cat "$shellrc")"
 load ssh-agent -- --dry-run --key ~/.ssh/work_key
